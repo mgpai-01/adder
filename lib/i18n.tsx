@@ -163,6 +163,7 @@ export const esDict: Record<string, string> = {
   "Live Yards": "Patios en Vivo",
   "This Week": "Esta Semana",
   "All Time": "Todo el Tiempo",
+  "Custom": "Personalizado",
   "No production yet": "Sin producción aún",
   "Per-yard production · {period} · {total} pallets": "Producción por patio · {period} · {total} tarimas"
 };

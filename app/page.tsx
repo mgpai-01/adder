@@ -5766,9 +5766,13 @@ function LiveYards({
   onSelectEmployee: (employeeId: string) => void;
 }) {
   const { t } = useT();
-  type Period = "today" | "week" | "all";
+  type Period = "today" | "week" | "all" | "custom";
   const [period, setPeriod] = useState<Period>("today");
   const [yardFilter, setYardFilter] = useState<string>("all");
+  // "Custom": any day or date range, picked on the same calendar as the
+  // Dashboard. Starts as this week so the view isn't empty when opened.
+  const [customFrom, setCustomFrom] = useState(() => getWeekKey(today));
+  const [customTo, setCustomTo] = useState(today);
 
   const currentWeek = getWeekKey(today);
   const filteredEntries = useMemo(
@@ -5776,10 +5780,14 @@ function LiveYards({
       entries.filter((entry) => {
         if (period === "today") return entry.date === today;
         if (period === "week") return getWeekKey(entry.date) === currentWeek;
+        if (period === "custom") return (!customFrom || entry.date >= customFrom) && (!customTo || entry.date <= customTo);
         return true;
       }),
-    [entries, period, currentWeek]
+    [entries, period, currentWeek, customFrom, customTo]
   );
+  const shortDate = (key: string) =>
+    key ? new Date(`${key}T12:00:00`).toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" }) : "";
+  const customLabel = !customFrom ? t("All Time") : customFrom === customTo ? shortDate(customFrom) : `${shortDate(customFrom)} – ${shortDate(customTo || today)}`;
 
   const report = useMemo(
     () => buildReport(filteredEntries, palletTypes, employees, locations, settings),
@@ -5802,7 +5810,7 @@ function LiveYards({
 
   const visibleLocations = locations.filter((location) => yardFilter === "all" || location.id === yardFilter);
   const grandTotal = report.byEmployee.reduce((sum, row) => sum + row.quantity, 0);
-  const periodLabel = period === "today" ? t("Today") : period === "week" ? t("This Week") : t("All Time");
+  const periodLabel = period === "today" ? t("Today") : period === "week" ? t("This Week") : period === "custom" ? customLabel : t("All Time");
   const singleYard = yardFilter !== "all";
 
   return (
@@ -5820,8 +5828,19 @@ function LiveYards({
             {t("Per-yard production · {period} · {total} pallets", { period: periodLabel, total: wholeNumber(grandTotal) })}
           </p>
         </div>
+        <div className="flex flex-wrap items-center justify-end gap-2">
+        {period === "custom" && (
+          <CalendarField
+            align="right"
+            value={{ mode: customFrom && customTo && customFrom !== customTo ? "range" : "day", start: customFrom, end: customTo || customFrom }}
+            onChange={(selection) => {
+              setCustomFrom(selection.start);
+              setCustomTo(selection.mode === "day" ? selection.start : selection.end);
+            }}
+          />
+        )}
         <div className={classNames("flex overflow-hidden rounded border text-sm font-black", darkMode ? "border-white/20" : "border-steel-200")}>
-          {(["today", "week", "all"] as Period[]).map((value) => (
+          {(["today", "week", "all", "custom"] as Period[]).map((value) => (
             <button
               key={value}
               type="button"
@@ -5831,9 +5850,10 @@ function LiveYards({
                 period === value ? "bg-workshop-500 text-white" : darkMode ? "bg-white/10 text-white" : "bg-white text-steel-600"
               )}
             >
-              {value === "today" ? t("Today") : value === "week" ? t("This Week") : t("All Time")}
+              {value === "today" ? t("Today") : value === "week" ? t("This Week") : value === "custom" ? t("Custom") : t("All Time")}
             </button>
           ))}
+        </div>
         </div>
       </div>
 
