@@ -74,6 +74,9 @@ import type { ChangeLogEntry } from "@/lib/cloudChangeLog";
 import AuthGate from "@/components/AuthGate";
 import DropZone from "@/components/DropZone";
 import CalendarField, { type DateSelection } from "@/components/CalendarField";
+import { supplyCostFor, supplyPriceOn } from "@/lib/supplyPrices";
+import { loadSupplyPrices, SUPPLY_PRICES_EVENT } from "@/lib/supplyPricesClient";
+import SupplyPriceEditor from "@/components/SupplyPriceEditor";
 import { LoadingSeal } from "@/components/LoadingLogo";
 import dynamic from "next/dynamic";
 // Leaflet touches window, so the fleet map only loads in the browser — and only
@@ -1135,6 +1138,15 @@ export default function Home() {
   // its exports, so every report has to ask this too — not just the on-screen
   // grid.
   const canSeeSupplyCost = !configured || profile?.role === "admin";
+  // Supply prices that change over time (lib/supplyPrices): loaded for admins,
+  // reloaded after an edit; the counter redraws every supply cost.
+  const [, setSupplyPricesVersion] = useState(0);
+  useEffect(() => {
+    const redraw = () => setSupplyPricesVersion((value) => value + 1);
+    window.addEventListener(SUPPLY_PRICES_EVENT, redraw);
+    if (configured && profile?.role === "admin") void loadSupplyPrices();
+    return () => window.removeEventListener(SUPPLY_PRICES_EVENT, redraw);
+  }, [configured, profile?.role]);
   const [employeeList, setEmployeeList] = useState<Employee[]>(defaultEmployees);
   const [employeeAliases, setEmployeeAliases] = useState<Map<string, string>>(new Map());
   // Names an admin has deleted. Held in a ref because the roster reconcile
@@ -2510,7 +2522,8 @@ export default function Home() {
         .filter((line) => line.quantity > 0)
         .map((line) => {
           const supply = supplyTypes.find((item) => item.id === line.supplyTypeId);
-          const cost = line.quantity * (supply?.unitCost ?? 0);
+          const unitPrice = supply ? supplyPriceOn(supply, entry.date) ?? 0 : 0;
+          const cost = line.quantity * unitPrice;
           return [
             entry.date,
             getWeekKey(entry.date),
@@ -2519,7 +2532,7 @@ export default function Home() {
             entry.shift,
             "Supplies",
             supply?.name ?? line.supplyTypeId,
-            canSeeSupplyCost ? (supply?.unitCost ?? 0) : "",
+            canSeeSupplyCost ? unitPrice : "",
             line.quantity,
             // Pay columns stay empty on a supply row: this is money out, and
             // anything summing them should not pick it up.
@@ -2728,15 +2741,23 @@ export default function Home() {
       for (const supply of supplyTypes.filter((item) => item.active)) {
         const units = supplyCount(person.personEntries, supply.id);
         if (units === 0) continue;
+        // Each day at that day's price (lib/supplyPrices); the rate column
+        // shows the price, or "varies" if it changed inside this range.
+        const rates = new Set(
+          person.personEntries
+            .filter((entry) => (entry.supplies ?? []).some((line) => line.supplyTypeId === supply.id && line.quantity))
+            .map((entry) => supplyPriceOn(supply, entry.date))
+        );
+        const onlyRate = rates.size === 1 ? [...rates][0] : undefined;
         body.push([
           "",
           "",
           "",
           `Supplies — ${supply.name}`,
-          canSeeSupplyCost && supply.unitCost != null ? currency(supply.unitCost) : "",
+          canSeeSupplyCost ? (onlyRate != null ? currency(onlyRate) : rates.size > 1 ? "varies" : "") : "",
           wholeNumber(units),
           "",
-          canSeeSupplyCost && supply.unitCost != null ? currency(units * supply.unitCost) : ""
+          canSeeSupplyCost ? currency(supplyCostFor(person.personEntries, supply)) : ""
         ]);
       }
       const hasSupplyRows = body.length > supplyRowStart;
@@ -3214,8 +3235,8 @@ export default function Home() {
             supply.name,
             line.quantity,
             supply.unit,
-            canSeeSupplyCost && supply.unitCost != null ? money(supply.unitCost) : "",
-            canSeeSupplyCost && supply.unitCost != null ? money(line.quantity * supply.unitCost) : ""
+            canSeeSupplyCost && supplyPriceOn(supply, entry.date) != null ? money(supplyPriceOn(supply, entry.date) ?? 0) : "",
+            canSeeSupplyCost && supplyPriceOn(supply, entry.date) != null ? money(line.quantity * (supplyPriceOn(supply, entry.date) ?? 0)) : ""
           ]);
         }
       }
@@ -3441,7 +3462,8 @@ export default function Home() {
         const supplyDayCost = gridDays.map(() => 0);
         let supplyBand = 0;
         for (const supply of activeSupplies) {
-          const unitCost = supply.unitCost ?? 0;
+          // One price per week: price changes always start on a Monday.
+          const unitCost = supplyPriceOn(supply, gridDays[0]) ?? 0;
           const perDay = gridDays.map((day) => supplyCount(employeeEntries.filter((entry) => entry.date === day), supply.id));
           const weeklyQty = perDay.reduce((total, quantity) => total + quantity, 0);
           const row = gridSheet.addRow([
@@ -7423,7 +7445,7 @@ function ProductionGrid({
         return {
           supply,
           units,
-          cost: units * (supply.unitCost ?? 0),
+          cost: supplyCostFor(visibleEntries, supply),
           // A part-used box is the useful number for reordering: "1.5 boxes"
           // says more than "750 blades" when you're deciding what to buy.
           boxes: supply.unitsPerBox ? units / supply.unitsPerBox : null,
@@ -7708,7 +7730,10 @@ function ProductionGrid({
       {showSupplyCost && (
         <div className="rounded border border-steel-100 bg-white p-4">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <p className="text-sm font-black uppercase tracking-wide text-steel-900">Supplies spend</p>
+            <div className="flex items-center text-sm font-black uppercase tracking-wide text-steel-900">
+              Supplies spend
+              <SupplyPriceEditor supplyTypes={supplyTypes} />
+            </div>
             <p className="text-xs font-bold text-steel-500">
               Week of {formatDayHeader(selectedWeek)}
               {searchActive || yardFilter !== "all" ? " · matching the cards below" : ""}
@@ -8222,17 +8247,20 @@ function ProductionGrid({
                         <tr className="border-t-2 border-steel-900 bg-steel-50">
                           <td colSpan={weekDays.length + 3} className="p-2 text-[11px] font-black uppercase tracking-wide text-steel-500">
                             Supplies
+                            {showSupplyCost && <SupplyPriceEditor supplyTypes={supplyTypes} />}
                           </td>
                         </tr>
                         {active.map((supply) => {
                           const weekQty = supplyCount(employeeEntries, supply.id);
-                          const weekCost = weekQty * (supply.unitCost ?? 0);
+                          const weekCost = supplyCostFor(employeeEntries, supply);
+                          // This week's price (changes start on a Monday).
+                          const weekPrice = supplyPriceOn(supply, weekDays[0]);
                           return (
                             <tr key={supply.id} className="border-t border-steel-100">
                               <td className="p-2">
                                 <span className="block font-black">{supply.name}</span>
                                 <span className="block text-[11px] font-black uppercase tracking-wide text-steel-400">
-                                  {showSupplyCost && supply.unitCost != null ? `${currency(supply.unitCost)} per ${supply.unit}` : `per ${supply.unit}`}
+                                  {showSupplyCost && weekPrice != null ? `${currency(weekPrice)} per ${supply.unit}` : `per ${supply.unit}`}
                                 </span>
                               </td>
                               {weekDays.map((day) => {
@@ -8292,8 +8320,8 @@ function ProductionGrid({
                                         ) : (
                                           <>
                                             <span className="block font-black">{wholeNumber(dayQty)}</span>
-                                            {showSupplyCost && supply.unitCost != null && (
-                                              <span className="block text-steel-500">{currency(dayQty * supply.unitCost)}</span>
+                                            {showSupplyCost && weekPrice != null && (
+                                              <span className="block text-steel-500">{currency(dayQty * (supplyPriceOn(supply, day) ?? 0))}</span>
                                             )}
                                           </>
                                         )}
@@ -8304,7 +8332,7 @@ function ProductionGrid({
                               })}
                               <td className="bg-workshop-100 p-2 text-center font-black">{wholeNumber(weekQty)}</td>
                               <td className="bg-workshop-100 p-2 text-center font-black">
-                                {showSupplyCost && supply.unitCost != null ? currency(weekCost) : "—"}
+                                {showSupplyCost && weekPrice != null ? currency(weekCost) : "—"}
                               </td>
                             </tr>
                           );
@@ -8315,7 +8343,7 @@ function ProductionGrid({
                             {weekDays.map((day) => {
                               const dayEntries = employeeEntries.filter((entry) => entry.date === day);
                               const dayCost = active.reduce(
-                                (total, supply) => total + supplyCount(dayEntries, supply.id) * (supply.unitCost ?? 0),
+                                (total, supply) => total + supplyCostFor(dayEntries, supply),
                                 0
                               );
                               return (
@@ -8328,7 +8356,7 @@ function ProductionGrid({
                               {wholeNumber(active.reduce((total, supply) => total + supplyCount(employeeEntries, supply.id), 0))}
                             </td>
                             <td className="bg-workshop-100 p-2 text-center">
-                              {currency(active.reduce((total, supply) => total + supplyCount(employeeEntries, supply.id) * (supply.unitCost ?? 0), 0))}
+                              {currency(active.reduce((total, supply) => total + supplyCostFor(employeeEntries, supply), 0))}
                             </td>
                           </tr>
                         )}
@@ -10614,12 +10642,13 @@ function SuppliesBreakdown({
 
   // Group by the person's NAME (like the rest of payroll) so entries saved
   // under an older employee id still land on the right row.
-  const byPerson = new Map<string, { name: string; counts: number[] }>();
+  const byPerson = new Map<string, { name: string; counts: number[]; entries: DailyEntry[] }>();
   for (const entry of entries) {
     if (!entry.supplies?.length) continue;
     const name = employees.find((employee) => employee.id === entry.employeeId)?.name ?? entry.employeeId;
     const key = normName(name);
-    const row = byPerson.get(key) ?? { name, counts: active.map(() => 0) };
+    const row = byPerson.get(key) ?? { name, counts: active.map(() => 0), entries: [] };
+    row.entries.push(entry);
     active.forEach((supply, index) => {
       row.counts[index] += (entry.supplies ?? [])
         .filter((line) => line.supplyTypeId === supply.id)
@@ -10629,7 +10658,15 @@ function SuppliesBreakdown({
   }
   const people = [...byPerson.values()].sort((a, b) => compareByLastName(a.name, b.name));
   const totals = active.map((supply) => supplyCount(entries, supply.id));
-  const rowCost = (counts: number[]) => counts.reduce((sum, count, index) => sum + count * (active[index].unitCost ?? 0), 0);
+  // Each day at that day's price (lib/supplyPrices).
+  const rowCost = (rowEntries: DailyEntry[]) => active.reduce((sum, supply) => sum + supplyCostFor(rowEntries, supply), 0);
+  // The header shows the price only when it's the same across this range.
+  const headerPrice = (supply: SupplyType) => {
+    const rates = new Set(entries.filter((entry) => entry.supplies?.some((line) => line.supplyTypeId === supply.id)).map((entry) => supplyPriceOn(supply, entry.date)));
+    if (rates.size > 1) return "price varies";
+    const rate = rates.size === 1 ? [...rates][0] : supply.unitCost;
+    return rate != null ? `${currency(rate)} per ${supply.unit}` : "";
+  };
 
   return (
     <div className="overflow-hidden rounded border border-steel-100 bg-white text-steel-900">
@@ -10645,8 +10682,8 @@ function SuppliesBreakdown({
               {active.map((supply) => (
                 <th key={supply.id} className="p-3">
                   {supply.name}
-                  {showCost && supply.unitCost != null && (
-                    <span className="block text-xs font-bold normal-case text-steel-400">{currency(supply.unitCost)} per {supply.unit}</span>
+                  {showCost && headerPrice(supply) && (
+                    <span className="block text-xs font-bold normal-case text-steel-400">{headerPrice(supply)}</span>
                   )}
                 </th>
               ))}
@@ -10667,7 +10704,7 @@ function SuppliesBreakdown({
                   {person.counts.map((count, index) => (
                     <td key={active[index].id} className="p-3">{count === 0 ? <span className="text-steel-300">—</span> : wholeNumber(count)}</td>
                   ))}
-                  {showCost && <td className="p-3 font-black">{currency(rowCost(person.counts))}</td>}
+                  {showCost && <td className="p-3 font-black">{currency(rowCost(person.entries))}</td>}
                 </tr>
               ))
             )}
@@ -10677,7 +10714,7 @@ function SuppliesBreakdown({
                 {totals.map((count, index) => (
                   <td key={active[index].id} className="p-3">{wholeNumber(count)}</td>
                 ))}
-                {showCost && <td className="p-3">{currency(rowCost(totals))}</td>}
+                {showCost && <td className="p-3">{currency(rowCost(entries))}</td>}
               </tr>
             )}
           </tbody>
