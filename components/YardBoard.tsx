@@ -2,7 +2,7 @@
 
 import type { FleetItem } from "@/lib/samsara";
 import type { YardArea } from "@/lib/yards";
-import { trailerGroupRank, unitColor, type UnitColor } from "@/lib/unitColors";
+import { TRAILER_GROUPS, trailerGroup, unitColor, type UnitColor } from "@/lib/unitColors";
 
 // The Yard board under the fleet map: one card per yard (plus "Not at a
 // yard"), each showing the trucks and trailers parked there right now as
@@ -100,8 +100,8 @@ export default function YardBoard({
         const trucks = units.filter((item) => item.kind === "truck").sort(byLabel);
         const trailers = units.filter((item) => item.kind === "trailer");
         const others = units.filter((item) => item.kind !== "truck" && item.kind !== "trailer").sort(byLabel);
-        // Trailers grouped: boxes (no length listed), 53, 48, 45, then others.
-        const sizes = Array.from(new Set(trailers.map((item) => item.size))).sort((a, b) => trailerGroupRank(a) - trailerGroupRank(b));
+        // Trailers in the fixed groups: Boxes, 53 ft, 48 ft, 45 ft.
+        const groups = TRAILER_GROUPS.filter((group) => trailers.some((item) => trailerGroup(item.size) === group));
         const accent = yard ? YARD_COLOR : OTHER_COLOR;
         return (
           <section key={key} className={`flex flex-col overflow-hidden rounded border ${card}`}>
@@ -139,14 +139,10 @@ export default function YardBoard({
               ) : (
                 <>
                   <Group title="Trucks" color={unitColor("truck")} units={trucks} />
-                  {sizes.map((size) => (
-                    <Group
-                      key={size || "unlisted"}
-                      title={size || "Trailers"}
-                      color={unitColor("trailer", size)}
-                      units={trailers.filter((item) => item.size === size).sort(byLabel)}
-                    />
-                  ))}
+                  {groups.map((group) => {
+                    const units = trailers.filter((item) => trailerGroup(item.size) === group).sort(byLabel);
+                    return <Group key={group} title={group} color={unitColor("trailer", units[0]?.size ?? "")} units={units} />;
+                  })}
                   <Group title="Other" color={unitColor("other")} units={others} />
                 </>
               )}

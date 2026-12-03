@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import YardBoard from "@/components/YardBoard";
 import { type Geofence } from "@/lib/geo";
 import { isAt, placeCenters } from "@/lib/yardMatch";
-import { trailerGroupRank, unitColor } from "@/lib/unitColors";
+import { TRAILER_GROUPS, trailerGroup, trailerGroupRank, unitColor } from "@/lib/unitColors";
 import type { FleetItem, FleetPlace, SilentUnit } from "@/lib/samsara";
 import type { YardArea } from "@/lib/yards";
 
@@ -539,8 +539,8 @@ function Section({
 
   const trucks = units.filter((item) => item.kind === "truck");
   const trailers = units.filter((item) => item.kind === "trailer");
-  // Same order as the Yard board: 53, 48, 45, then other lengths.
-  const sizes = Array.from(new Set(trailers.map((item) => item.size).filter(Boolean))).sort((a, b) => trailerGroupRank(a) - trailerGroupRank(b));
+  // Same groups as the Yard board: Boxes, 53 ft, 48 ft, 45 ft.
+  const groups = TRAILER_GROUPS.filter((group) => trailers.some((item) => trailerGroup(item.size) === group));
 
   // Trucks first, then trailers, each by unit number (moving first if asked).
   const speed = (item: FleetItem) => ((item.speedMph ?? 0) > MOVING_MPH ? 1 : 0);
@@ -599,9 +599,9 @@ function Section({
             <>
               <span className={`${box} ${light}`}>{plural(trucks.length, "truck")}</span>
               <span className={`${box} ${light}`}>{plural(trailers.length, "trailer")}</span>
-              {sizes.map((size) => (
-                <span key={size} className={`${box} ${light}`}>
-                  {size} · {trailers.filter((item) => item.size === size).length}
+              {groups.map((group) => (
+                <span key={group} className={`${box} ${light}`}>
+                  {group} · {trailers.filter((item) => trailerGroup(item.size) === group).length}
                 </span>
               ))}
               <span className={`${box} ${strongBox}`}>{units.length} total</span>
