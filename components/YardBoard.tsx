@@ -2,7 +2,7 @@
 
 import type { FleetItem } from "@/lib/samsara";
 import type { YardArea } from "@/lib/yards";
-import { unitColor, type UnitColor } from "@/lib/unitColors";
+import { trailerGroupRank, unitColor, type UnitColor } from "@/lib/unitColors";
 
 // The Yard board under the fleet map: one card per yard (plus "Not at a
 // yard"), each showing the trucks and trailers parked there right now as
@@ -100,10 +100,8 @@ export default function YardBoard({
         const trucks = units.filter((item) => item.kind === "truck").sort(byLabel);
         const trailers = units.filter((item) => item.kind === "trailer");
         const others = units.filter((item) => item.kind !== "truck" && item.kind !== "trailer").sort(byLabel);
-        // Trailers grouped by length, longest first; unknown length last.
-        const sizes = Array.from(new Set(trailers.map((item) => item.size))).sort((a, b) =>
-          a === "" ? 1 : b === "" ? -1 : parseInt(b) - parseInt(a)
-        );
+        // Trailers grouped: boxes (no length listed), 53, 48, 45, then others.
+        const sizes = Array.from(new Set(trailers.map((item) => item.size))).sort((a, b) => trailerGroupRank(a) - trailerGroupRank(b));
         const accent = yard ? YARD_COLOR : OTHER_COLOR;
         return (
           <section key={key} className={`flex flex-col overflow-hidden rounded border ${card}`}>

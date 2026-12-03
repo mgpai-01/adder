@@ -5,7 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import YardBoard from "@/components/YardBoard";
 import { type Geofence } from "@/lib/geo";
 import { isAt, placeCenters } from "@/lib/yardMatch";
-import { unitColor } from "@/lib/unitColors";
+import { trailerGroupRank, unitColor } from "@/lib/unitColors";
 import type { FleetItem, FleetPlace, SilentUnit } from "@/lib/samsara";
 import type { YardArea } from "@/lib/yards";
 
@@ -539,7 +539,8 @@ function Section({
 
   const trucks = units.filter((item) => item.kind === "truck");
   const trailers = units.filter((item) => item.kind === "trailer");
-  const sizes = Array.from(new Set(trailers.map((item) => item.size).filter(Boolean))).sort((a, b) => parseInt(b) - parseInt(a));
+  // Same order as the Yard board: 53, 48, 45, then other lengths.
+  const sizes = Array.from(new Set(trailers.map((item) => item.size).filter(Boolean))).sort((a, b) => trailerGroupRank(a) - trailerGroupRank(b));
 
   // Trucks first, then trailers, each by unit number (moving first if asked).
   const speed = (item: FleetItem) => ((item.speedMph ?? 0) > MOVING_MPH ? 1 : 0);
@@ -547,6 +548,9 @@ function Section({
     (a, b) =>
       (movingFirst ? speed(b) - speed(a) : 0) ||
       Number(b.kind === "truck") - Number(a.kind === "truck") ||
+      // Trailers in board order (boxes, 53, 48, 45, others); equipment last.
+      Number(a.kind !== "truck" && a.kind !== "trailer") - Number(b.kind !== "truck" && b.kind !== "trailer") ||
+      (a.kind === "trailer" && b.kind === "trailer" ? trailerGroupRank(a.size) - trailerGroupRank(b.size) : 0) ||
       unitLabel(a).localeCompare(unitLabel(b), undefined, { numeric: true })
   );
   const needle = query.trim().toLowerCase();

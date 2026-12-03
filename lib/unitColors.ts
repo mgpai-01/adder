@@ -23,3 +23,15 @@ export function unitColor(kind: string, size = ""): UnitColor {
   if (feet === 45) return FT45;
   return MINT;
 }
+
+// The order trailer groups are listed in, top to bottom: boxes (no length in
+// the name), 53 ft, 48 ft, 45 ft, then any other length, longest first.
+// Trucks come before all of these and "Other" equipment after.
+export function trailerGroupRank(size: string): number {
+  const feet = parseInt(size, 10);
+  if (!feet) return 0;
+  if (feet === 53) return 1;
+  if (feet === 48) return 2;
+  if (feet === 45) return 3;
+  return 100 - feet / 100;
+}
