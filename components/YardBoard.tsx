@@ -2,6 +2,7 @@
 
 import type { FleetItem } from "@/lib/samsara";
 import type { YardArea } from "@/lib/yards";
+import { unitColor, type UnitColor } from "@/lib/unitColors";
 
 // The Yard board under the fleet map: one card per yard (plus "Not at a
 // yard"), each showing the trucks and trailers parked there right now as
@@ -10,8 +11,6 @@ import type { YardArea } from "@/lib/yards";
 // another moves to that yard's card.
 
 const YARD_COLOR = "#7c3aed";
-const TRUCK_COLOR = "#2a6b40";
-const TRAILER_COLOR = "#c2410c";
 const OTHER_COLOR = "#6c7a86";
 
 function ago(iso: string): string {
@@ -55,7 +54,7 @@ export default function YardBoard({
   // Units as small tags that wrap side by side, so a yard with 20 trailers
   // takes a few lines, not 20 rows — the whole board fits on one screen.
   // Hover / long-press for the full name and last report; tap to find it.
-  function UnitTag({ item, color }: { item: FleetItem; color: string }) {
+  function UnitTag({ item, color }: { item: FleetItem; color: UnitColor }) {
     const moving = item.speedMph !== null && item.speedMph > 2;
     const status = moving ? `${Math.round(item.speedMph ?? 0)} mph` : `parked · ${ago(item.time)}`;
     return (
@@ -63,8 +62,8 @@ export default function YardBoard({
         type="button"
         onClick={() => onFocus(item)}
         title={`${item.name} — ${status}. Tap to show on map.`}
-        className="relative min-h-0 rounded px-1.5 py-0.5 text-[11px] font-black leading-4 text-white transition hover:brightness-110"
-        style={{ background: color }}
+        className="relative min-h-0 rounded px-1.5 py-0.5 text-[11px] font-black leading-4 transition hover:brightness-110"
+        style={{ background: color.bg, color: color.fg }}
       >
         {unitLabel(item)}
         {moving && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-white bg-safety-500" />}
@@ -72,13 +71,13 @@ export default function YardBoard({
     );
   }
 
-  function Group({ title, color, units }: { title: string; color: string; units: FleetItem[] }) {
+  function Group({ title, color, units }: { title: string; color: UnitColor; units: FleetItem[] }) {
     if (units.length === 0) return null;
     return (
       // Label above the tags (not beside them), so the tags get the card's
       // full width — 2–3 per line even with six yard cards across.
       <div>
-        <p className="mb-1 text-[10px] font-black uppercase leading-4 tracking-wide" style={{ color }}>
+        <p className="mb-1 text-[10px] font-black uppercase leading-4 tracking-wide" style={{ color: color.label }}>
           {title} <span className={muted}>· {units.length}</span>
         </p>
         <div className="flex min-w-0 flex-wrap gap-1">
@@ -141,16 +140,16 @@ export default function YardBoard({
                 <p className={`py-1 text-center text-xs font-bold ${muted}`}>Nothing here right now</p>
               ) : (
                 <>
-                  <Group title="Trucks" color={TRUCK_COLOR} units={trucks} />
+                  <Group title="Trucks" color={unitColor("truck")} units={trucks} />
                   {sizes.map((size) => (
                     <Group
                       key={size || "unlisted"}
                       title={size || "Trailers"}
-                      color={TRAILER_COLOR}
+                      color={unitColor("trailer", size)}
                       units={trailers.filter((item) => item.size === size).sort(byLabel)}
                     />
                   ))}
-                  <Group title="Other" color={OTHER_COLOR} units={others} />
+                  <Group title="Other" color={unitColor("other")} units={others} />
                 </>
               )}
             </div>

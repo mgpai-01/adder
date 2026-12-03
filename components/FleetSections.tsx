@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import YardBoard from "@/components/YardBoard";
 import { type Geofence } from "@/lib/geo";
 import { isAt, placeCenters } from "@/lib/yardMatch";
+import { unitColor } from "@/lib/unitColors";
 import type { FleetItem, FleetPlace, SilentUnit } from "@/lib/samsara";
 import type { YardArea } from "@/lib/yards";
 
@@ -675,7 +676,7 @@ function Section({
                         onClick={() => onFocus(item)}
                         title="Show on the map"
                         className="min-h-0 whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-                        style={{ background: item.kind === "truck" ? "#2a6b40" : item.kind === "trailer" ? "#c2410c" : "#6c7a86" }}
+                        style={{ background: unitColor(item.kind, item.size).bg, color: unitColor(item.kind, item.size).fg }}
                       >
                         {unitLabel(item)}
                       </button>
@@ -726,7 +727,7 @@ function UnitTag({ item, label }: { item: FleetItem; label: string }) {
   return (
     <span
       className="shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-      style={{ background: item.kind === "truck" ? "#2a6b40" : item.kind === "trailer" ? "#c2410c" : "#6c7a86" }}
+      style={{ background: unitColor(item.kind, item.size).bg, color: unitColor(item.kind, item.size).fg }}
     >
       {label}
     </span>
@@ -762,13 +763,13 @@ function NoGpsSection({
 }) {
   const muted = darkMode ? "text-steel-100" : "text-steel-500";
   const line = darkMode ? "border-white/10" : "border-steel-100";
-  type Row = { id: string; name: string; kind: string; label: string; item: FleetItem | null; tracker?: SilentUnit["tracker"] };
+  type Row = { id: string; name: string; kind: string; size: string; label: string; item: FleetItem | null; tracker?: SilentUnit["tracker"] };
   // No location on record at all (see SilentUnit): say why, not a guess at days.
   const neverLabel = (tracker?: SilentUnit["tracker"]) => (tracker === "none" ? "No tracker installed" : "Never reported");
   const asLabel = (name: string) => unitLabel({ name } as FleetItem);
   const all: Row[] = [
-    ...quiet.map((item) => ({ id: item.id, name: item.name, kind: item.kind, label: unitLabel(item), item })),
-    ...silent.map((unit) => ({ id: unit.id, name: unit.name, kind: unit.kind, label: asLabel(unit.name), item: null, tracker: unit.tracker }))
+    ...quiet.map((item) => ({ id: item.id, name: item.name, kind: item.kind, size: item.size, label: unitLabel(item), item })),
+    ...silent.map((unit) => ({ id: unit.id, name: unit.name, kind: unit.kind, size: unit.size, label: asLabel(unit.name), item: null, tracker: unit.tracker }))
   ];
   const active = all.filter((row) => !isMuted(row.id));
   const mutedRows = all.filter((row) => isMuted(row.id));
@@ -812,7 +813,7 @@ function NoGpsSection({
           empty="Every truck and trailer has sent GPS in the last 24 hours."
           cards={active.map((row) => ({
             key: row.id,
-            item: { kind: row.kind } as FleetItem,
+            item: { kind: row.kind, size: row.size } as FleetItem,
             label: row.label,
             name: row.name,
             status: row.item ? since(row.item.time) : neverLabel(row.tracker),
@@ -844,7 +845,7 @@ function NoGpsSection({
                   <td className="px-3 py-2">
                     <span
                       className="whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-                      style={{ background: row.kind === "truck" ? "#2a6b40" : row.kind === "trailer" ? "#c2410c" : "#6c7a86" }}
+                      style={{ background: unitColor(row.kind, row.size).bg, color: unitColor(row.kind, row.size).fg }}
                     >
                       {row.label}
                     </span>
@@ -1011,7 +1012,7 @@ function TamperSection({
                     <td className="px-3 py-2">
                       <span
                         className="whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-                        style={{ background: item.kind === "truck" ? "#2a6b40" : item.kind === "trailer" ? "#c2410c" : "#6c7a86" }}
+                        style={{ background: unitColor(item.kind, item.size).bg, color: unitColor(item.kind, item.size).fg }}
                       >
                         {unitLabel(item)}
                       </span>
@@ -1089,7 +1090,7 @@ function PhoneCards({ cards, empty, darkMode }: { cards: PhoneCard[]; empty: str
           <div className="flex items-center justify-between gap-2">
             <span
               className="shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-              style={{ background: card.item.kind === "truck" ? "#2a6b40" : card.item.kind === "trailer" ? "#c2410c" : "#6c7a86" }}
+              style={{ background: unitColor(card.item.kind, card.item.size).bg, color: unitColor(card.item.kind, card.item.size).fg }}
             >
               {card.label}
             </span>
