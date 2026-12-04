@@ -680,7 +680,7 @@ function Section({
                         onClick={() => onFocus(item)}
                         title="Show on the map"
                         className="min-h-0 whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-                        style={{ background: unitColor(item.kind, item.size).bg, color: unitColor(item.kind, item.size).fg }}
+                        style={{ background: unitColor(item.kind, item.size).bg, color: unitColor(item.kind, item.size).fg, boxShadow: unitColor(item.kind, item.size).border ? `inset 0 0 0 1px ${unitColor(item.kind, item.size).border}` : undefined }}
                       >
                         {unitLabel(item)}
                       </button>
@@ -731,7 +731,7 @@ function UnitTag({ item, label }: { item: FleetItem; label: string }) {
   return (
     <span
       className="shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-      style={{ background: unitColor(item.kind, item.size).bg, color: unitColor(item.kind, item.size).fg }}
+      style={{ background: unitColor(item.kind, item.size).bg, color: unitColor(item.kind, item.size).fg, boxShadow: unitColor(item.kind, item.size).border ? `inset 0 0 0 1px ${unitColor(item.kind, item.size).border}` : undefined }}
     >
       {label}
     </span>
@@ -849,7 +849,7 @@ function NoGpsSection({
                   <td className="px-3 py-2">
                     <span
                       className="whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-                      style={{ background: unitColor(row.kind, row.size).bg, color: unitColor(row.kind, row.size).fg }}
+                      style={{ background: unitColor(row.kind, row.size).bg, color: unitColor(row.kind, row.size).fg, boxShadow: unitColor(row.kind, row.size).border ? `inset 0 0 0 1px ${unitColor(row.kind, row.size).border}` : undefined }}
                     >
                       {row.label}
                     </span>
@@ -1016,7 +1016,7 @@ function TamperSection({
                     <td className="px-3 py-2">
                       <span
                         className="whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-                        style={{ background: unitColor(item.kind, item.size).bg, color: unitColor(item.kind, item.size).fg }}
+                        style={{ background: unitColor(item.kind, item.size).bg, color: unitColor(item.kind, item.size).fg, boxShadow: unitColor(item.kind, item.size).border ? `inset 0 0 0 1px ${unitColor(item.kind, item.size).border}` : undefined }}
                       >
                         {unitLabel(item)}
                       </span>
@@ -1094,7 +1094,7 @@ function PhoneCards({ cards, empty, darkMode }: { cards: PhoneCard[]; empty: str
           <div className="flex items-center justify-between gap-2">
             <span
               className="shrink-0 whitespace-nowrap rounded px-2 py-0.5 text-xs font-black text-white"
-              style={{ background: unitColor(card.item.kind, card.item.size).bg, color: unitColor(card.item.kind, card.item.size).fg }}
+              style={{ background: unitColor(card.item.kind, card.item.size).bg, color: unitColor(card.item.kind, card.item.size).fg, boxShadow: unitColor(card.item.kind, card.item.size).border ? `inset 0 0 0 1px ${unitColor(card.item.kind, card.item.size).border}` : undefined }}
             >
               {card.label}
             </span>

@@ -63,7 +63,7 @@ export default function YardBoard({
         onClick={() => onFocus(item)}
         title={`${item.name} — ${status}. Tap to show on map.`}
         className="relative min-h-0 rounded px-1.5 py-0.5 text-[11px] font-black leading-4 transition hover:brightness-110"
-        style={{ background: color.bg, color: color.fg }}
+        style={{ background: color.bg, color: color.fg, boxShadow: color.border ? `inset 0 0 0 1px ${color.border}` : undefined }}
       >
         {unitLabel(item)}
         {moving && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-white bg-safety-500" />}
