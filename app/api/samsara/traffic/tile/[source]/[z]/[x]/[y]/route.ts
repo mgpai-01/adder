@@ -47,7 +47,7 @@ export async function GET(request: Request, context: { params: Promise<{ source:
     headers: {
       "Content-Type": response.headers.get("content-type") ?? "image/png",
       // Traffic changes by the minute; let this browser reuse a tile briefly.
-      "Cache-Control": "private, max-age=60"
+      "Cache-Control": "public, max-age=60, s-maxage=60"
     }
   });
 }

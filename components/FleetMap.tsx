@@ -11,6 +11,7 @@ import { isAt, placeCenters } from "@/lib/yardMatch";
 import YardBoard from "@/components/YardBoard";
 import FleetSections from "@/components/FleetSections";
 import { metersBetween, type Geofence } from "@/lib/geo";
+import { everyWhileVisible } from "@/lib/fleetHooks";
 
 // Live map of every truck, trailer and tracked piece of equipment from
 // Samsara. Pins are colored by kind; the list beside the map finds and flies
@@ -247,9 +248,7 @@ export default function FleetMap({ darkMode, layout = "panel" }: { darkMode: boo
   }, []);
 
   useEffect(() => {
-    void load();
-    const timer = window.setInterval(() => void load(), REFRESH_MS);
-    return () => window.clearInterval(timer);
+    return everyWhileVisible(load, REFRESH_MS);
   }, [load]);
 
   // Create the map once (Leaflet only runs in the browser).

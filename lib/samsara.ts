@@ -17,7 +17,6 @@
 const SAMSARA_HOST = "https://api.samsara.com";
 // How far back to look for trailer/equipment pings. Parked trailers report
 // rarely, so this is generous; anything older just isn't on the map.
-const ASSET_LOOKBACK_HOURS = 72;
 const MAX_PAGES = 25;
 
 export type FleetKind = "truck" | "trailer" | "yard" | "equipment" | "asset";
@@ -257,13 +256,39 @@ let lastStreamError = "";
 // to filter by"), so it's asked about the trailers and equipment by ID, a
 // few at a time to keep each answer small.
 const STREAM_ID_CHUNK = 20;
+// Only the last few hours are asked for: we only need each unit's newest
+// point, and a long window made every answer huge (slow, and long answers got
+// cut off part-way, which handed back OLDER points). Anything quiet for
+// longer still gets its spot from the older v1 call, which runs alongside.
+const STREAM_WINDOW_HOURS = 12;
+// If the stream is slower than this, the map goes ahead with the older call.
+const STREAM_TIME_LIMIT_MS = 15_000;
 
+// All batches at once (not one after another).
 async function streamPoints(ids: string[], params: Record<string, string>): Promise<Map<string, AssetPoint>> {
-  const rows: AssetPoint[] = [];
-  for (let index = 0; index < ids.length; index += STREAM_ID_CHUNK) {
-    rows.push(...(await samsaraGet<AssetPoint>("/assets/location-and-speed/stream", { ...params, ids: ids.slice(index, index + STREAM_ID_CHUNK).join(",") })));
-  }
-  return newestPerAsset(rows);
+  const batches: string[][] = [];
+  for (let index = 0; index < ids.length; index += STREAM_ID_CHUNK) batches.push(ids.slice(index, index + STREAM_ID_CHUNK));
+  const answers = await Promise.all(
+    batches.map((batch) => samsaraGet<AssetPoint>("/assets/location-and-speed/stream", { ...params, ids: batch.join(",") }))
+  );
+  return newestPerAsset(answers.flat());
+}
+
+class StreamTimeout extends Error {}
+function withTimeLimit<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new StreamTimeout(`the newer location call took over ${ms / 1000} s`)), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      (error) => {
+        clearTimeout(timer);
+        reject(error);
+      }
+    );
+  });
 }
 
 // The older v1 call: every asset's current location in one answer.
@@ -288,29 +313,45 @@ async function legacyPoints(): Promise<{ points: Map<string, AssetPoint>; names:
 
 async function fetchAssetPoints(ids: string[]): Promise<{ points: Map<string, AssetPoint>; names: Map<string, string>; note: string; feed: string; streamError: string }> {
   const now = Date.now();
-  const start = rfc3339(now - ASSET_LOOKBACK_HOURS * 3600_000);
+  const start = rfc3339(now - STREAM_WINDOW_HOURS * 3600_000);
   const attempts: Array<Record<string, string>> = [
     { startTime: start, endTime: rfc3339(now), includeReverseGeo: "true", includeSpeed: "true" },
     { startTime: start, endTime: rfc3339(now) }
   ];
   const failures: string[] = [];
-  for (const params of now < streamSkipUntil || ids.length === 0 ? [] : attempts) {
-    try {
-      const points = await streamPoints(ids, params);
-      // Anything quiet for longer than the stream's window still gets its
-      // last spot from the older call, so it doesn't drop off the map.
-      let names = new Map<string, string>();
+  let older: { points: Map<string, AssetPoint>; names: Map<string, string> } | null = null;
+  if (!(now < streamSkipUntil) && ids.length > 0) {
+    // The newer stream and the older call run side by side; for each unit the
+    // NEWEST point wins, whichever call it came from.
+    const legacy = legacyPoints().catch(() => null);
+    let points: Map<string, AssetPoint> | null = null;
+    for (const params of attempts) {
       try {
-        const legacy = await legacyPoints();
-        names = legacy.names;
-        for (const [id, point] of legacy.points) if (!points.has(id)) points.set(id, { ...point, feed: "Asset locations (older v1 call)" });
-      } catch {
-        // the stream's answer stands on its own
+        points = await withTimeLimit(streamPoints(ids, params), STREAM_TIME_LIMIT_MS);
+        break;
+      } catch (error) {
+        failures.push(error instanceof Error ? error.message : "failed");
+        // Slow, not refused: no point trying the same call again right now.
+        if (error instanceof StreamTimeout) break;
+      }
+    }
+    older = await legacy;
+    if (points) {
+      for (const [id, point] of older?.points ?? []) {
+        const current = points.get(id);
+        if (!current || when(str(point.happenedAtTime)) > when(str(current.happenedAtTime))) {
+          points.set(id, { ...point, feed: "Asset locations (older v1 call)" });
+        }
       }
       lastStreamError = "";
-      return { points, names, note: "", feed: "Asset location stream", streamError: "" };
-    } catch (error) {
-      failures.push(error instanceof Error ? error.message : "failed");
+      return { points, names: older?.names ?? new Map(), note: "", feed: "Asset location stream", streamError: "" };
+    }
+    if (older && failures.some((message) => /took over/.test(message))) {
+      // Slow: use the older call and give the stream 5 minutes before asking
+      // again, so the map isn't held up 15 s on every refresh.
+      streamSkipUntil = now + 5 * 60_000;
+      lastStreamError = failures.join(" | ");
+      return { points: older.points, names: older.names, note: "", feed: "Asset locations (older v1 call)", streamError: failures.join(" | ") };
     }
   }
   if (failures.length > 0) {
@@ -324,7 +365,7 @@ async function fetchAssetPoints(ids: string[]): Promise<{ points: Map<string, As
   if (failures.length === 0 && now < streamSkipUntil) failures.push(lastStreamError || "the newer location call failed earlier");
 
   try {
-    const { points, names } = await legacyPoints();
+    const { points, names } = older ?? (await legacyPoints());
     return { points, names, note: "", feed: "Asset locations (older v1 call)", streamError: lastStreamError || failures[0] || "" };
   } catch (error) {
     failures.push(error instanceof Error ? error.message : "failed");

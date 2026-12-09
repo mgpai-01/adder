@@ -64,12 +64,36 @@ export function useFleetStatus(enabled: boolean): FleetStatus {
         // keep the last status on a blip
       }
     };
-    void load();
-    const timer = window.setInterval(() => void load(), 60_000);
+    const stop = everyWhileVisible(load, 60_000);
     return () => {
       cancelled = true;
-      window.clearInterval(timer);
+      stop();
     };
   }, [enabled]);
   return status;
+}
+
+// Runs `work` now and then every `ms`, but only while the page is on screen:
+// a background tab or minimized window stops asking the server (the yard
+// alert keeps running on the server's own every-minute check). Coming back
+// to the page refreshes straight away if the last run is stale.
+export function everyWhileVisible(work: () => void | Promise<void>, ms: number): () => void {
+  let last = 0;
+  const run = () => {
+    last = Date.now();
+    void work();
+  };
+  const hidden = () => typeof document !== "undefined" && document.visibilityState === "hidden";
+  run();
+  const timer = window.setInterval(() => {
+    if (!hidden()) run();
+  }, ms);
+  const onVisible = () => {
+    if (!hidden() && Date.now() - last >= ms) run();
+  };
+  document.addEventListener("visibilitychange", onVisible);
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
 }
