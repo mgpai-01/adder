@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, Bell, BellOff, Check, MapPin, Route, Search, Truck, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ComponentProps } from "react";
 import YardBoard from "@/components/YardBoard";
 import { type Geofence } from "@/lib/geo";
 import { isAt, placeCenters } from "@/lib/yardMatch";
@@ -62,7 +62,7 @@ function ago(iso: string): string {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-export default function FleetSections({
+function FleetSectionsInner({
   items,
   silent = [],
   yards,
@@ -85,6 +85,7 @@ export default function FleetSections({
   onEta: (item: FleetItem) => void;
   onZoom: (area: Geofence) => void;
 }) {
+  const boardWaiting = useContext(WaitingContext);
   // Geofences pinned from the search, remembered in this browser.
   const [pinned, setPinned] = useState<string[]>([]);
   useEffect(() => {
@@ -432,7 +433,7 @@ export default function FleetSections({
 
       {tab === "board" && (
         <div className="mt-2">
-          <YardBoard items={items} yards={yards} yardOf={yardOf} unitLabel={unitLabel} darkMode={darkMode} onFocus={onFocus} onZoomYard={onZoom} />
+          <YardBoard waiting={boardWaiting} items={items} yards={yards} yardOf={yardOf} unitLabel={unitLabel} darkMode={darkMode} onFocus={onFocus} onZoomYard={onZoom} />
         </div>
       )}
 
@@ -533,6 +534,7 @@ function Section({
   // Replaces the trucks / trailers / sizes / total number boxes.
   boxes?: { label: string; strong?: boolean }[];
 }) {
+  const waiting = useContext(WaitingContext);
   const [query, setQuery] = useState("");
   const muted = darkMode ? "text-steel-100" : "text-steel-500";
   const line = darkMode ? "border-white/10" : "border-steel-100";
@@ -637,7 +639,7 @@ function Section({
 
         <PhoneCards
           darkMode={darkMode}
-          empty={units.length === 0 ? "Nothing here right now." : `Nothing matches “${query.trim()}”.`}
+          empty={units.length === 0 ? (waiting ? "Loading from Samsara…" : "Nothing here right now.") : `Nothing matches “${query.trim()}”.`}
           cards={shown.map((item) => {
             const moving = (item.speedMph ?? 0) > MOVING_MPH;
             return {
@@ -714,7 +716,7 @@ function Section({
               {shown.length === 0 && (
                 <tr>
                   <td colSpan={columns} className={`px-3 py-4 text-center text-sm font-bold ${muted}`}>
-                    {units.length === 0 ? "Nothing here right now." : `Nothing matches “${query.trim()}”.`}
+                    {units.length === 0 ? (waiting ? "Loading from Samsara…" : "Nothing here right now.") : `Nothing matches “${query.trim()}”.`}
                   </td>
                 </tr>
               )}
@@ -1129,5 +1131,17 @@ function PhoneCards({ cards, empty, darkMode }: { cards: PhoneCard[]; empty: str
         </li>
       ))}
     </ul>
+  );
+}
+
+// True while the first Samsara pull is still on its way, so empty sections say
+// "Loading…" instead of "Nothing here right now".
+const WaitingContext = createContext(false);
+
+export default function FleetSections({ waiting = false, ...props }: ComponentProps<typeof FleetSectionsInner> & { waiting?: boolean }) {
+  return (
+    <WaitingContext.Provider value={waiting}>
+      <FleetSectionsInner {...props} />
+    </WaitingContext.Provider>
   );
 }

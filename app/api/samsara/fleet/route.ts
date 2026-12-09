@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { requireCaller } from "@/lib/apiAuth";
 import { canSeeSamsaraPreview } from "@/lib/previewAccess";
-import { getFleetStatus } from "@/lib/fleetCache";
+import { getFleetStatusFast } from "@/lib/fleetCache";
 import { isSamsaraConfigured } from "@/lib/samsara";
 
 export const dynamic = "force-dynamic";
@@ -25,7 +25,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const cached = await getFleetStatus(check.supabase);
+    const cached = await getFleetStatusFast(check.supabase, (work) => after(work));
     return NextResponse.json({ ok: true, ...cached.snapshot, yardWatch: cached.yardWatch });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Samsara lookup failed" }, { status: 502 });

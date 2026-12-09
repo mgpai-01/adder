@@ -24,6 +24,7 @@ function ago(iso: string): string {
 }
 
 export default function YardBoard({
+  waiting = false,
   items,
   yards,
   yardOf,
@@ -32,6 +33,7 @@ export default function YardBoard({
   onFocus,
   onZoomYard
 }: {
+  waiting?: boolean;
   items: FleetItem[];
   yards: YardArea[];
   yardOf: Map<string, YardArea>;
@@ -135,7 +137,7 @@ export default function YardBoard({
             </header>
             <div className={`grid flex-1 grid-cols-[minmax(0,1fr)] content-start gap-1.5 border-t px-3 py-2 ${darkMode ? "border-white/10" : "border-steel-100"}`}>
               {units.length === 0 ? (
-                <p className={`py-1 text-center text-xs font-bold ${muted}`}>Nothing here right now</p>
+                <p className={`py-1 text-center text-xs font-bold ${muted}`}>{waiting ? "Loading from Samsara…" : "Nothing here right now"}</p>
               ) : (
                 <>
                   <Group title="Trucks" color={unitColor("truck")} units={trucks} />

@@ -31,3 +31,19 @@ export async function getFleetStatus(supabase: SupabaseClient | null): Promise<F
   }
   return pending;
 }
+
+// For the Fleet map: answer at once with the last pull (up to 10 minutes old)
+// and refresh in the background, so opening Fleet never waits on Samsara when
+// this server has pulled recently. The map asks again a minute later and gets
+// the fresh pull. Only waits when there's nothing recent at all.
+const STALE_OK_MS = 10 * 60_000;
+export async function getFleetStatusFast(
+  supabase: SupabaseClient | null,
+  runAfter: (work: () => Promise<unknown>) => void
+): Promise<FleetStatusCache> {
+  if (cached && Date.now() - cached.at <= STALE_OK_MS) {
+    if (Date.now() - cached.at > CACHE_MS) runAfter(() => getFleetStatus(supabase).catch(() => null));
+    return cached;
+  }
+  return getFleetStatus(supabase);
+}

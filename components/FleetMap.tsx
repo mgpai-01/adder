@@ -116,6 +116,8 @@ function popupHtml(item: FleetItem, yardName?: string, streamError = ""): string
 // layout "panel": the Dashboard's Samsara panel — map + list, compact yard cards.
 // layout "page": the Fleet tab — a big full-width map with the yard sections
 // and geofence search under it (components/FleetSections).
+const LAST_FLEET_KEY = "mgp-fleet-last";
+
 export default function FleetMap({ darkMode, layout = "panel" }: { darkMode: boolean; layout?: "panel" | "page" }) {
   const isPage = layout === "page";
   const [items, setItems] = useState<FleetItem[]>([]);
@@ -239,6 +241,12 @@ export default function FleetMap({ darkMode, layout = "panel" }: { darkMode: boo
         setNotes(result.notes ?? []);
         setStreamError(result.streamError ?? "");
         setFetchedAt(result.fetchedAt ?? "");
+        // Kept in this browser so the next visit shows it instantly.
+        try {
+          window.localStorage.setItem(LAST_FLEET_KEY, JSON.stringify({ savedAt: Date.now(), items: result.items ?? [], silent: result.silent ?? [], fetchedAt: result.fetchedAt ?? "" }));
+        } catch {
+          // storage full or blocked: fine, it just won't be instant next time
+        }
       }
     } catch {
       setError("Couldn't reach the server — check the connection.");
@@ -248,6 +256,18 @@ export default function FleetMap({ darkMode, layout = "panel" }: { darkMode: boo
   }, []);
 
   useEffect(() => {
+    // Show the last pull this browser saw (if under 30 min old) right away,
+    // while the live one loads.
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(LAST_FLEET_KEY) ?? "null") as { savedAt?: number; items?: FleetItem[]; silent?: SilentUnit[]; fetchedAt?: string } | null;
+      if (saved && saved.savedAt && Date.now() - saved.savedAt < 30 * 60_000 && Array.isArray(saved.items)) {
+        setItems(saved.items);
+        setSilent(saved.silent ?? []);
+        setFetchedAt(saved.fetchedAt ?? "");
+      }
+    } catch {
+      // nothing saved, or storage blocked
+    }
     return everyWhileVisible(load, REFRESH_MS);
   }, [load]);
 
@@ -1226,6 +1246,7 @@ export default function FleetMap({ darkMode, layout = "panel" }: { darkMode: boo
       {isPage ? (
         !expanded && (
           <FleetSections
+            waiting={loading && !fetchedAt}
             items={items}
             silent={silent}
             yards={yards}
@@ -1240,6 +1261,7 @@ export default function FleetMap({ darkMode, layout = "panel" }: { darkMode: boo
         )
       ) : (
         <YardBoard
+          waiting={loading && !fetchedAt}
           items={items}
           yards={yards}
           yardOf={yardOf}
