@@ -63,6 +63,8 @@ export default function ProductionSummary({
   const [to, setTo] = useState(addDays(thisMonday, 6));
   const [perYard, setPerYard] = useState(false);
   const [only, setOnly] = useState("all");
+  // Per yard: the yards switched off (all yards show by default).
+  const [hidden, setHidden] = useState<string[]>([]);
   // Redraw when a supply price is edited (or the price list finishes loading).
   const [priceVersion, setPriceVersion] = useState(0);
   useEffect(() => {
@@ -77,7 +79,7 @@ export default function ProductionSummary({
   const range = rangeLabel(start, end);
 
   const report = useMemo(() => {
-    const inRange = entries.filter((entry) => entry.date >= start && entry.date <= end && (only === "all" || entry.locationId === only));
+    const inRange = entries.filter((entry) => entry.date >= start && entry.date <= end && (only === "all" || entry.locationId === only) && !(perYard && hidden.includes(entry.locationId)));
     const rows = new Map<string, Row>();
     const total: Row = { key: "total", label: "", entries: 0, pallets: 0, employees: new Set(), piecePay: 0, makeup: 0, totalPay: 0, supplies: 0 };
     // Rows: per yard → one per yard; one week → one per day; custom → one per week.
@@ -119,7 +121,7 @@ export default function ProductionSummary({
     if (!perYard && mode === "week") list = list.filter((row, index) => index < 6 || row.entries > 0);
     list.sort((a, b) => (perYard ? b.pallets - a.pallets : a.key.localeCompare(b.key)));
     return { rows: list, total };
-  }, [entries, palletTypes, supplyTypes, settings, start, end, only, perYard, mode, locations, priceVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, palletTypes, supplyTypes, settings, start, end, only, perYard, hidden, mode, locations, priceVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { rows, total } = report;
   const unit = perYard ? "yard" : mode === "week" ? "day" : "week";
@@ -128,7 +130,15 @@ export default function ProductionSummary({
   const maxPallets = Math.max(1, ...rows.map((row) => row.pallets));
   const firstColumn = perYard ? "Yard" : mode === "week" ? "Day" : "Week";
   const changeColumn = perYard ? "Share of total" : mode === "week" ? "vs. day before" : "vs. week before";
-  const yardTitle = only === "all" ? (perYard ? "Per yard" : "All yards combined") : yardName(only);
+  const shownYards = locations.filter((location) => !hidden.includes(location.id));
+  const someHidden = perYard && hidden.length > 0;
+  const yardTitle = only === "all" ? (perYard ? (someHidden ? `Per yard: ${shownYards.map((location) => location.name).join(", ")}` : "Per yard") : "All yards combined") : yardName(only);
+  const toggleYard = (id: string) =>
+    setHidden((current) => {
+      if (current.includes(id)) return current.filter((value) => value !== id);
+      // Keep at least one yard showing.
+      return shownYards.length > 1 ? [...current, id] : current;
+    });
   const fileStem = `mgp-production-summary-${start}-to-${end}`;
 
   function changeText(index: number) {
@@ -146,7 +156,7 @@ export default function ProductionSummary({
   const cellsFor = (row: Row) => [whole(row.pallets), row.employees.size, money(row.piecePay), money(row.makeup), money(row.totalPay), money(row.supplies), perPallet(row.totalPay, row.pallets), perPallet(row.totalPay + row.supplies, row.pallets)];
   const tableRows = () => rows.map((row, index) => { const [pallets, ...rest] = cellsFor(row); return [row.label, row.entries, pallets, changeText(index), ...rest]; });
   const header = [firstColumn, "Entries", "Pallets", changeColumn, "Employees", "Piece pay", "Make-up", "Total payroll", "Supplies", "Pay / pallet", "Repair cost / pallet"];
-  const footer = (() => { const [pallets, ...rest] = cellsFor(total); return [perYard ? "All yards" : "Total", total.entries, pallets, "", ...rest]; })();
+  const footer = (() => { const [pallets, ...rest] = cellsFor(total); return [perYard && !someHidden ? "All yards" : "Total", total.entries, pallets, "", ...rest]; })();
 
   async function downloadPdf() {
     const { jsPDF } = await import("jspdf");
@@ -204,7 +214,7 @@ export default function ProductionSummary({
     for (const [index, row] of rows.entries()) {
       sheet.addRow([row.label, row.entries, Math.round(row.pallets), changeText(index), row.employees.size, round2(row.piecePay), round2(row.makeup), round2(row.totalPay), round2(row.supplies), row.pallets ? row.totalPay / row.pallets : "", row.pallets ? (row.totalPay + row.supplies) / row.pallets : ""]);
     }
-    sheet.addRow([perYard ? "All yards" : "Total", total.entries, Math.round(total.pallets), "", total.employees.size, round2(total.piecePay), round2(total.makeup), round2(total.totalPay), round2(total.supplies), total.pallets ? total.totalPay / total.pallets : "", total.pallets ? (total.totalPay + total.supplies) / total.pallets : ""]).font = { bold: true };
+    sheet.addRow([perYard && !someHidden ? "All yards" : "Total", total.entries, Math.round(total.pallets), "", total.employees.size, round2(total.piecePay), round2(total.makeup), round2(total.totalPay), round2(total.supplies), total.pallets ? total.totalPay / total.pallets : "", total.pallets ? (total.totalPay + total.supplies) / total.pallets : ""]).font = { bold: true };
     for (const column of [6, 7, 8, 9]) sheet.getColumn(column).numFmt = '"$"#,##0.00';
     for (const column of [10, 11]) sheet.getColumn(column).numFmt = '"$"#,##0.000';
     sheet.getColumn(3).numFmt = "#,##0";
@@ -293,6 +303,19 @@ export default function ProductionSummary({
           <span className={`text-xs font-black uppercase ${muted}`}>Yards:</span>
           <button type="button" className={chip(!perYard && only === "all")} onClick={() => { setPerYard(false); setOnly("all"); }}>All yards combined</button>
           <button type="button" className={chip(perYard && only === "all")} onClick={() => { setPerYard(true); setOnly("all"); }}>Per yard</button>
+          {perYard ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <span className={`text-sm font-bold ${muted}`}>Show:</span>
+              {locations.map((location) => {
+                const on = !hidden.includes(location.id);
+                return (
+                  <button key={location.id} type="button" aria-pressed={on} className={chip(on)} onClick={() => toggleYard(location.id)}>
+                    {on ? "✓ " : ""}{location.name}
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
           <label className={`flex items-center gap-2 text-sm font-bold ${muted}`}>
             Only:
             <select className={input} value={only} onChange={(event) => { setOnly(event.target.value); if (event.target.value !== "all") setPerYard(false); }}>
@@ -302,6 +325,7 @@ export default function ProductionSummary({
               ))}
             </select>
           </label>
+          )}
         </div>
 
         <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-5">
@@ -322,9 +346,10 @@ export default function ProductionSummary({
         <p className={`mt-5 text-xs font-black uppercase ${muted}`}>
           Pallets per {unit} · {range}
           {only !== "all" && ` · ${yardName(only)} only`}
+          {someHidden && ` · ${shownYards.map((location) => location.name).join(", ")}`}
         </p>
         {total.entries === 0 ? (
-          <p className={`my-8 text-center font-bold ${muted}`}>No entries in these dates{only !== "all" ? ` for ${yardName(only)}` : ""}.</p>
+          <p className={`my-8 text-center font-bold ${muted}`}>No entries in these dates{only !== "all" ? ` for ${yardName(only)}` : someHidden ? ` for ${shownYards.map((location) => location.name).join(", ")}` : ""}.</p>
         ) : (
           <div className={`mt-2 flex h-48 items-end gap-3 border-b px-2 ${box}`}>
             {rows.map((row) => (
