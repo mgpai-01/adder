@@ -7,8 +7,9 @@ import { saveSupplyPrice } from "@/lib/supplyPricesClient";
 import type { SupplyType } from "@/lib/types";
 
 // "Edit prices" on the Production Grid's Supplies rows (admins only): set a
-// supply's price and how far back it applies. The change starts on a Monday
-// and holds until the next change, so older weeks keep their old price.
+// supply's price and when it starts: a whole week (from its Monday) or any
+// exact day (Custom date). It holds until the next change, so everything
+// before the start keeps its old price.
 
 const money = (value: number) => `$${value.toFixed(2)}`;
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -19,6 +20,7 @@ const addDays = (key: string, days: number) => {
   return keyOf(date);
 };
 const nice = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString([], { month: "short", day: "numeric" });
+const niceDay = (key: string) => new Date(`${key}T12:00:00`).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", year: "numeric" });
 
 const BACK_OPTIONS = [
   { weeks: 0, label: "This week" },
@@ -40,7 +42,7 @@ export default function SupplyPriceEditor({ supplyTypes }: { supplyTypes: Supply
   const thisMonday = mondayOf(keyOf(new Date()));
   const supply = active.find((item) => item.id === supplyId) ?? active[0];
   const current = supply ? supplyPriceOn(supply, keyOf(new Date())) : undefined;
-  const start = weeksBack !== null ? addDays(thisMonday, -7 * weeksBack) : picked ? mondayOf(picked) : "";
+  const start = weeksBack !== null ? addDays(thisMonday, -7 * weeksBack) : picked;
   const amount = Number(price);
   const valid = Boolean(supply) && price.trim() !== "" && Number.isFinite(amount) && amount >= 0 && Boolean(start);
 
@@ -50,7 +52,7 @@ export default function SupplyPriceEditor({ supplyTypes }: { supplyTypes: Supply
     if (!supply || !start) return [] as string[];
     const nextChange = supplyPriceHistory(supply.id).find((change) => change.effectiveFrom > start)?.effectiveFrom;
     const weeks: string[] = [];
-    for (let monday = start; monday <= thisMonday && (!nextChange || monday < nextChange); monday = addDays(monday, 7)) weeks.push(monday);
+    for (let monday = mondayOf(start); monday <= thisMonday && (!nextChange || monday < nextChange); monday = addDays(monday, 7)) weeks.push(monday);
     return weeks;
   }, [supply, start, thisMonday]);
   const before = supply && start ? supplyPriceOn(supply, addDays(start, -1)) : undefined;
@@ -128,28 +130,52 @@ export default function SupplyPriceEditor({ supplyTypes }: { supplyTypes: Supply
                 </button>
               ))}
               <button type="button" className={chip(weeksBack === null)} onClick={() => setWeeksBack(null)}>
-                Pick a week…
+                Custom date
               </button>
             </div>
             {weeksBack === null && (
-              <input type="date" className="field mt-2" value={picked} max={keyOf(new Date())} onChange={(event) => setPicked(event.target.value)} />
+              <label className="mt-2 flex flex-wrap items-center gap-2 text-sm font-bold text-steel-700">
+                New price starts on
+                <input type="date" className="field" value={picked} onChange={(event) => setPicked(event.target.value)} />
+              </label>
             )}
 
             {valid && (
               <div className="mt-3 rounded bg-steel-50 px-3 py-2.5 text-sm font-bold">
-                New price {money(amount)} applies from <b>Mon, {nice(start)}</b>
+                New price {money(amount)} applies from <b>{niceDay(start)}</b>
                 {affected.length > 0 && affected[affected.length - 1] < thisMonday ? ` through the week of ${nice(affected[affected.length - 1])}` : " onward"}.
-                {before != null && ` Weeks before keep ${money(before)}.`}
+                {before != null && ` Days before keep ${money(before)}.`}
                 <br />
                 This changes supply costs on {affected.length} week{affected.length === 1 ? "" : "s"}
                 {affected.length > 0 && affected.length <= 8 ? `: ${affected.map(nice).join(", ")}` : ""}.
               </div>
             )}
 
-            <p className="mt-3 text-xs font-bold text-steel-500">
-              Price history — {supply.name}: {supply.unitCost != null ? `${money(supply.unitCost)} (built in)` : "none"}
-              {supplyPriceHistory(supply.id).map((change) => ` → ${money(change.unitCost)} from ${nice(change.effectiveFrom)}`).join("")}
-            </p>
+            {/* Where each price started, newest first, with the one in effect today marked. */}
+            <div className="mt-4">
+              <p className="text-xs font-black uppercase tracking-wide text-steel-500">Price history — {supply.name}</p>
+              <div className="mt-1 overflow-hidden rounded border border-steel-100 text-sm">
+                {(() => {
+                  const today = keyOf(new Date());
+                  const changes = [...supplyPriceHistory(supply.id)].reverse();
+                  const inEffect = changes.find((change) => change.effectiveFrom <= today)?.effectiveFrom ?? "built-in";
+                  const rows = [
+                    ...changes.map((change) => ({ key: change.effectiveFrom, price: change.unitCost, from: `Started ${niceDay(change.effectiveFrom)}` })),
+                    ...(supply.unitCost != null ? [{ key: "built-in", price: supply.unitCost, from: "Original price (before any change)" }] : [])
+                  ];
+                  return rows.map((row) => (
+                    <div key={row.key} className={`flex items-center justify-between gap-3 border-b border-steel-100 px-3 py-2 last:border-b-0 ${row.key === inEffect ? "bg-workshop-100" : "bg-white"}`}>
+                      <span className="font-bold text-steel-700">
+                        {row.from}
+                        {row.key === inEffect && <span className="ml-2 rounded bg-workshop-500 px-1.5 py-0.5 text-[10px] font-black uppercase text-white">Now</span>}
+                        {row.key !== "built-in" && row.key > today && <span className="ml-2 text-xs font-black uppercase text-steel-400">upcoming</span>}
+                      </span>
+                      <span className="font-black">{money(row.price)}</span>
+                    </div>
+                  ));
+                })()}
+              </div>
+            </div>
 
             {error && <p className="mt-3 rounded bg-red-50 px-3 py-2 text-sm font-bold text-red-700">{error}</p>}
 

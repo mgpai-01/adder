@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 // Supply prices over time (lib/supplyPrices). Admins only: it's all money.
 // GET → every price change. POST {supplyTypeId, unitCost, effectiveFrom} →
-// sets the price from that Monday on (replacing a change already on that day).
+// sets the price from that day on (replacing a change already on that day).
 
 const MISSING_TABLE = "Supply prices can't be saved yet — run supabase/supply-prices-migration.sql in Supabase.";
 
@@ -30,9 +30,9 @@ export async function POST(request: Request) {
   const effectiveFrom = String(body?.effectiveFrom ?? "");
   if (!defaultSupplyTypes.some((supply) => supply.id === supplyTypeId)) return NextResponse.json({ error: "Unknown supply" }, { status: 400 });
   if (!Number.isFinite(unitCost) || unitCost < 0 || unitCost > 100000) return NextResponse.json({ error: "Enter a price of $0 or more" }, { status: 400 });
-  // A Monday, as YYYY-MM-DD.
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom) || new Date(`${effectiveFrom}T12:00:00`).getDay() !== 1) {
-    return NextResponse.json({ error: "The start date must be a Monday" }, { status: 400 });
+  // Any real day, as YYYY-MM-DD (the price holds from that day on).
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom) || Number.isNaN(Date.parse(`${effectiveFrom}T12:00:00`))) {
+    return NextResponse.json({ error: "Pick a start date" }, { status: 400 });
   }
   const { error } = await check.supabase.from("supply_prices").upsert({
     supply_type_id: supplyTypeId,
