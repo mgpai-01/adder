@@ -6,9 +6,11 @@
 import { BarChart3, ChevronLeft, ChevronRight, Download, Printer, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { calculateEntry, getWeekKey } from "@/lib/payroll";
-import type { DailyEntry, Location, PalletType, PayrollSettings } from "@/lib/types";
+import type { DailyEntry, Location, PalletType, PayrollSettings, SupplyType } from "@/lib/types";
+import { supplySalesTaxRate } from "@/lib/data";
+import { supplySpendFor } from "@/lib/supplyPrices";
 
-type Row = { key: string; label: string; entries: number; pallets: number; employees: Set<string>; piecePay: number; makeup: number; totalPay: number };
+type Row = { key: string; label: string; entries: number; pallets: number; employees: Set<string>; piecePay: number; makeup: number; totalPay: number; supplies: number };
 
 const money = (value: number) => value.toLocaleString("en-US", { style: "currency", currency: "USD" });
 const whole = (value: number) => Math.round(value).toLocaleString("en-US");
@@ -40,6 +42,7 @@ export default function ProductionSummary({
   entries,
   locations,
   palletTypes,
+  supplyTypes,
   settings,
   darkMode,
   onClose
@@ -47,6 +50,7 @@ export default function ProductionSummary({
   entries: DailyEntry[];
   locations: Location[];
   palletTypes: PalletType[];
+  supplyTypes: SupplyType[];
   settings: PayrollSettings;
   darkMode: boolean;
   onClose: () => void;
@@ -67,12 +71,12 @@ export default function ProductionSummary({
   const report = useMemo(() => {
     const inRange = entries.filter((entry) => entry.date >= start && entry.date <= end && (only === "all" || entry.locationId === only));
     const rows = new Map<string, Row>();
-    const total: Row = { key: "total", label: "", entries: 0, pallets: 0, employees: new Set(), piecePay: 0, makeup: 0, totalPay: 0 };
+    const total: Row = { key: "total", label: "", entries: 0, pallets: 0, employees: new Set(), piecePay: 0, makeup: 0, totalPay: 0, supplies: 0 };
     // Rows: per yard → one per yard; one week → one per day; custom → one per week.
     if (!perYard && mode === "week") {
       for (let index = 0; index < 7; index += 1) {
         const iso = addDays(start, index);
-        rows.set(iso, { key: iso, label: dayLabel(iso), entries: 0, pallets: 0, employees: new Set(), piecePay: 0, makeup: 0, totalPay: 0 });
+        rows.set(iso, { key: iso, label: dayLabel(iso), entries: 0, pallets: 0, employees: new Set(), piecePay: 0, makeup: 0, totalPay: 0, supplies: 0 });
       }
     }
     for (const entry of inRange) {
@@ -90,7 +94,7 @@ export default function ProductionSummary({
         const weekEnd = addDays(key, 6);
         label = `${shortDate(key < start ? start : key)} – ${shortDate(weekEnd > end ? end : weekEnd)}`;
       }
-      const row = rows.get(key) ?? { key, label, entries: 0, pallets: 0, employees: new Set<string>(), piecePay: 0, makeup: 0, totalPay: 0 };
+      const row = rows.get(key) ?? { key, label, entries: 0, pallets: 0, employees: new Set<string>(), piecePay: 0, makeup: 0, totalPay: 0, supplies: 0 };
       for (const target of [row, total]) {
         target.entries += 1;
         target.pallets += calc.quantity;
@@ -98,6 +102,7 @@ export default function ProductionSummary({
         target.piecePay += calc.pieceEarnings;
         target.makeup += calc.additionalOwed;
         target.totalPay += calc.totalPay;
+        target.supplies += supplySpendFor([entry], supplyTypes, supplySalesTaxRate);
       }
       rows.set(key, row);
     }
@@ -106,7 +111,7 @@ export default function ProductionSummary({
     if (!perYard && mode === "week") list = list.filter((row, index) => index < 6 || row.entries > 0);
     list.sort((a, b) => (perYard ? b.pallets - a.pallets : a.key.localeCompare(b.key)));
     return { rows: list, total };
-  }, [entries, palletTypes, settings, start, end, only, perYard, mode, locations]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, palletTypes, supplyTypes, settings, start, end, only, perYard, mode, locations]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { rows, total } = report;
   const unit = perYard ? "yard" : mode === "week" ? "day" : "week";
@@ -127,10 +132,13 @@ export default function ProductionSummary({
     return `${diff >= 0 ? "▲ +" : "▼ "}${whole(diff)} (${diff >= 0 ? "+" : ""}${((diff / before.pallets) * 100).toFixed(1)}%)`;
   }
 
-  const tableRows = () =>
-    rows.map((row, index) => [row.label, row.entries, whole(row.pallets), changeText(index), row.employees.size, money(row.piecePay), money(row.makeup), money(row.totalPay), row.pallets ? money(row.totalPay / row.pallets) : "—"]);
-  const header = [firstColumn, "Entries", "Pallets", changeColumn, "Employees", "Piece pay", "Make-up", "Total payroll", "Pay / pallet"];
-  const footer = [perYard ? "All yards" : "Total", total.entries, whole(total.pallets), "", total.employees.size, money(total.piecePay), money(total.makeup), money(total.totalPay), total.pallets ? money(total.totalPay / total.pallets) : "—"];
+  // Repair expense per pallet = (repair pay + supplies) ÷ pallets. Three
+  // decimals: a tenth of a cent per pallet is real money over a year.
+  const perPallet = (amount: number, pallets: number) => (pallets ? `$${(amount / pallets).toFixed(3)}` : "—");
+  const cellsFor = (row: Row) => [whole(row.pallets), row.employees.size, money(row.piecePay), money(row.makeup), money(row.totalPay), money(row.supplies), perPallet(row.totalPay, row.pallets), perPallet(row.totalPay + row.supplies, row.pallets)];
+  const tableRows = () => rows.map((row, index) => { const [pallets, ...rest] = cellsFor(row); return [row.label, row.entries, pallets, changeText(index), ...rest]; });
+  const header = [firstColumn, "Entries", "Pallets", changeColumn, "Employees", "Piece pay", "Make-up", "Total payroll", "Supplies", "Pay / pallet", "Repair cost / pallet"];
+  const footer = (() => { const [pallets, ...rest] = cellsFor(total); return [perYard ? "All yards" : "Total", total.entries, pallets, "", ...rest]; })();
 
   async function downloadPdf() {
     const { jsPDF } = await import("jspdf");
@@ -147,7 +155,7 @@ export default function ProductionSummary({
       [`Avg pallets / ${unit}`, whole(average(total.pallets))],
       ["Total payroll", money(total.totalPay)],
       [`Avg payroll / ${unit}`, money(average(total.totalPay))],
-      ["Pay per pallet", total.pallets ? money(total.totalPay / total.pallets) : "—"]
+      ["Repair cost / pallet", perPallet(total.totalPay + total.supplies, total.pallets)]
     ];
     boxes.forEach(([label, value], index) => {
       const x = 40 + index * 144;
@@ -169,7 +177,7 @@ export default function ProductionSummary({
       foot: [footer.map(String)],
       headStyles: { fillColor: [23, 34, 43] },
       footStyles: { fillColor: [232, 241, 234], textColor: 20, fontStyle: "bold" },
-      styles: { fontSize: 9 }
+      styles: { fontSize: 8 }
     });
     doc.save(`${fileStem}.pdf`);
   }
@@ -186,10 +194,11 @@ export default function ProductionSummary({
     sheet.addRow([]);
     sheet.addRow(header).font = { bold: true };
     for (const [index, row] of rows.entries()) {
-      sheet.addRow([row.label, row.entries, Math.round(row.pallets), changeText(index), row.employees.size, round2(row.piecePay), round2(row.makeup), round2(row.totalPay), row.pallets ? round2(row.totalPay / row.pallets) : ""]);
+      sheet.addRow([row.label, row.entries, Math.round(row.pallets), changeText(index), row.employees.size, round2(row.piecePay), round2(row.makeup), round2(row.totalPay), round2(row.supplies), row.pallets ? row.totalPay / row.pallets : "", row.pallets ? (row.totalPay + row.supplies) / row.pallets : ""]);
     }
-    sheet.addRow([perYard ? "All yards" : "Total", total.entries, Math.round(total.pallets), "", total.employees.size, round2(total.piecePay), round2(total.makeup), round2(total.totalPay), total.pallets ? round2(total.totalPay / total.pallets) : ""]).font = { bold: true };
+    sheet.addRow([perYard ? "All yards" : "Total", total.entries, Math.round(total.pallets), "", total.employees.size, round2(total.piecePay), round2(total.makeup), round2(total.totalPay), round2(total.supplies), total.pallets ? total.totalPay / total.pallets : "", total.pallets ? (total.totalPay + total.supplies) / total.pallets : ""]).font = { bold: true };
     for (const column of [6, 7, 8, 9]) sheet.getColumn(column).numFmt = '"$"#,##0.00';
+    for (const column of [10, 11]) sheet.getColumn(column).numFmt = '"$"#,##0.000';
     sheet.getColumn(3).numFmt = "#,##0";
     sheet.columns.forEach((column, index) => (column.width = index === 0 ? 22 : 15));
     const buffer = await workbook.xlsx.writeBuffer();
@@ -293,7 +302,7 @@ export default function ProductionSummary({
             [perYard ? "Top yard" : `Avg pallets / ${unit}`, perYard ? (activeRows[0]?.label ?? "—") : whole(average(total.pallets))],
             ["Total payroll", money(total.totalPay)],
             [`Avg payroll / ${unit}`, money(average(total.totalPay))],
-            ["Pay per pallet", total.pallets ? money(total.totalPay / total.pallets) : "—"]
+            ["Repair cost / pallet", perPallet(total.totalPay + total.supplies, total.pallets)]
           ].map(([label, value]) => (
             <div key={label} className={`rounded border p-3 ${box}`}>
               <p className={`text-xs font-black uppercase ${muted}`}>{label}</p>
@@ -321,7 +330,7 @@ export default function ProductionSummary({
         )}
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[760px] text-sm">
+          <table className="w-full min-w-[980px] text-sm">
             <thead>
               <tr className={`text-left text-xs uppercase ${muted}`}>
                 {header.map((cell) => (
@@ -342,7 +351,9 @@ export default function ProductionSummary({
                     <td className="px-2 py-2">{money(row.piecePay)}</td>
                     <td className="px-2 py-2">{money(row.makeup)}</td>
                     <td className="px-2 py-2 font-black">{money(row.totalPay)}</td>
-                    <td className="px-2 py-2">{row.pallets ? money(row.totalPay / row.pallets) : "—"}</td>
+                    <td className="px-2 py-2">{money(row.supplies)}</td>
+                    <td className="px-2 py-2">{perPallet(row.totalPay, row.pallets)}</td>
+                    <td className="px-2 py-2 font-black text-[#2a6b40]">{perPallet(row.totalPay + row.supplies, row.pallets)}</td>
                   </tr>
                 );
               })}
@@ -357,7 +368,7 @@ export default function ProductionSummary({
           </table>
         </div>
         <p className={`mt-3 text-xs font-bold ${muted}`}>
-          Same pay math as Payroll and the exports. Employees = different people with entries in that {unit}.
+          Same pay math as Payroll and the exports. Supplies use each day&apos;s price (with sales tax where it applies), so a price change never alters older weeks. Repair cost / pallet = (total payroll + supplies) ÷ pallets.
         </p>
       </div>
     </div>

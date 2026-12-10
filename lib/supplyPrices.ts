@@ -48,3 +48,14 @@ export function mondayOf(date: string): string {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 }
+
+// Supplies cost (each day at that day's price) plus sales tax on taxable
+// supplies, for a set of entries.
+export function supplySpendFor(entries: DailyEntry[], supplyTypes: SupplyType[], taxRate: number): number {
+  let total = 0;
+  for (const supply of supplyTypes) {
+    const cost = supplyCostFor(entries, supply);
+    total += supply.taxable ? cost * (1 + taxRate) : cost;
+  }
+  return total;
+}

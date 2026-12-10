@@ -6633,6 +6633,7 @@ function Payroll({
           entries={entries}
           locations={locations}
           palletTypes={palletTypes}
+          supplyTypes={supplyTypes}
           settings={settings}
           darkMode={darkMode}
           onClose={() => setShowProductionSummary(false)}
@@ -7479,7 +7480,24 @@ function ProductionGrid({
     const anyTaxable = lines.some((line) => line.supply.taxable);
     const taxedCost = lines.reduce((total, line) => total + (line.supply.taxable ? line.cost : 0), 0);
     const tax = taxedCost * supplySalesTaxRate;
-    return { lines, subtotal, taxedCost, tax, total: subtotal + tax, anyTaxable };
+    // MGP's repair expense per pallet for what's on screen: supplies (with
+    // tax) and repair pay, each over the pallets repaired. Uses each day's
+    // supply price, so editing a price never changes older weeks.
+    const pallets = visibleCrew.reduce((total, row) => total + row.employeeReport.summary.quantity, 0);
+    const labor = visibleCrew.reduce((total, row) => total + row.employeeReport.summary.totalPay, 0);
+    const total = subtotal + tax;
+    return {
+      lines,
+      subtotal,
+      taxedCost,
+      tax,
+      total,
+      anyTaxable,
+      pallets,
+      labor,
+      supplyPerPallet: pallets > 0 ? total / pallets : null,
+      repairPerPallet: pallets > 0 ? (total + labor) / pallets : null
+    };
   })();
 
   // ===== Nails per pallet (goal 18) =====
@@ -7824,6 +7842,24 @@ function ProductionGrid({
               </div>
             </div>
           )}
+
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            <div className="rounded border border-steel-200 bg-white p-3">
+              <p className="text-xs font-black uppercase tracking-wide text-steel-500">Supply cost per pallet</p>
+              <p className="mt-1 text-2xl font-black text-steel-900">{spend.supplyPerPallet == null ? "—" : `$${spend.supplyPerPallet.toFixed(3)}`}</p>
+              <p className="text-xs font-bold text-steel-500">{currency(spend.total)} ÷ {wholeNumber(spend.pallets)} pallets</p>
+            </div>
+            <div className="rounded border border-steel-200 bg-white p-3">
+              <p className="text-xs font-black uppercase tracking-wide text-steel-500">Repair pay per pallet</p>
+              <p className="mt-1 text-2xl font-black text-steel-900">{spend.pallets > 0 ? `$${(spend.labor / spend.pallets).toFixed(3)}` : "—"}</p>
+              <p className="text-xs font-bold text-steel-500">{currency(spend.labor)} ÷ {wholeNumber(spend.pallets)} pallets</p>
+            </div>
+            <div className="rounded border border-[#2a6b40] bg-[#e8f1ea] p-3">
+              <p className="text-xs font-black uppercase tracking-wide text-[#2a6b40]">Repair expense per pallet</p>
+              <p className="mt-1 text-2xl font-black text-[#2a6b40]">{spend.repairPerPallet == null ? "—" : `$${spend.repairPerPallet.toFixed(3)}`}</p>
+              <p className="text-xs font-bold text-[#2a6b40]/70">supplies + repair pay</p>
+            </div>
+          </div>
         </div>
       )}
 
