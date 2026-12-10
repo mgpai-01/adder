@@ -79,6 +79,7 @@ import { loadSupplyPrices, SUPPLY_PRICES_EVENT } from "@/lib/supplyPricesClient"
 import SupplyPriceEditor from "@/components/SupplyPriceEditor";
 import { LoadingSeal } from "@/components/LoadingLogo";
 import dynamic from "next/dynamic";
+import ProductionSummary from "@/components/ProductionSummary";
 // Leaflet touches window, so the fleet map only loads in the browser — and only
 // when the Fleet tab is opened.
 const FleetMap = dynamic(() => import("@/components/FleetMap"), { ssr: false });
@@ -6353,6 +6354,7 @@ function Payroll({
   // Remembers a person's AMG time-clock code after an hours import matches them.
   onUpdateEmployee: (employeeId: string, patch: Partial<Employee>) => void;
 }) {
+  const [showProductionSummary, setShowProductionSummary] = useState(false);
   const [employeeFilter, setEmployeeFilter] = useState("all");
   const [locationFilter, setLocationFilter] = useState("all");
   const [shiftFilter, setShiftFilter] = useState("all");
@@ -6561,6 +6563,14 @@ function Payroll({
             AMG Time Clock
             <ExternalLink size={15} className="text-steel-400" />
           </a>
+          <button
+            type="button"
+            className="touch-target flex items-center gap-2 rounded border border-steel-300 bg-white px-4 py-2 font-black text-steel-900 transition-colors hover:border-workshop-500 hover:text-workshop-700"
+            onClick={() => setShowProductionSummary(true)}
+          >
+            <BarChart3 size={19} />
+            Production Summary
+          </button>
           {/* AMG hours sync is parked for now: the buttons are hidden but the
               whole pipeline (API routes, lib/amgTime.ts, preview modal, file
               importer) stays wired — flip AMG_HOURS_SYNC_UI to true to bring
@@ -6616,6 +6626,17 @@ function Payroll({
 
       {hoursImportResult && (
         <p className="rounded border border-steel-100 bg-white p-3 text-sm font-bold text-steel-700">{hoursImportResult}</p>
+      )}
+
+      {showProductionSummary && (
+        <ProductionSummary
+          entries={entries}
+          locations={locations}
+          palletTypes={palletTypes}
+          settings={settings}
+          darkMode={darkMode}
+          onClose={() => setShowProductionSummary(false)}
+        />
       )}
 
       {/* Import preview: confirm which roster person each AMG code belongs to,
