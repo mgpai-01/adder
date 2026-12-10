@@ -4,11 +4,12 @@
 // for one week (day by day) or any two dates (week by week), for all yards
 // combined, each yard side by side, or one yard only. Downloads as PDF/Excel.
 import { BarChart3, ChevronLeft, ChevronRight, Download, Printer, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { calculateEntry, getWeekKey } from "@/lib/payroll";
 import type { DailyEntry, Location, PalletType, PayrollSettings, SupplyType } from "@/lib/types";
 import { supplySalesTaxRate } from "@/lib/data";
 import { supplySpendFor } from "@/lib/supplyPrices";
+import { SUPPLY_PRICES_EVENT } from "@/lib/supplyPricesClient";
 
 type Row = { key: string; label: string; entries: number; pallets: number; employees: Set<string>; piecePay: number; makeup: number; totalPay: number; supplies: number };
 
@@ -62,6 +63,13 @@ export default function ProductionSummary({
   const [to, setTo] = useState(addDays(thisMonday, 6));
   const [perYard, setPerYard] = useState(false);
   const [only, setOnly] = useState("all");
+  // Redraw when a supply price is edited (or the price list finishes loading).
+  const [priceVersion, setPriceVersion] = useState(0);
+  useEffect(() => {
+    const bump = () => setPriceVersion((value) => value + 1);
+    window.addEventListener(SUPPLY_PRICES_EVENT, bump);
+    return () => window.removeEventListener(SUPPLY_PRICES_EVENT, bump);
+  }, []);
 
   const yardName = (id: string) => locations.find((location) => location.id === id)?.name ?? (id || "No yard");
   const start = mode === "week" ? weekStart : from <= to ? from : to;
@@ -111,7 +119,7 @@ export default function ProductionSummary({
     if (!perYard && mode === "week") list = list.filter((row, index) => index < 6 || row.entries > 0);
     list.sort((a, b) => (perYard ? b.pallets - a.pallets : a.key.localeCompare(b.key)));
     return { rows: list, total };
-  }, [entries, palletTypes, supplyTypes, settings, start, end, only, perYard, mode, locations]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entries, palletTypes, supplyTypes, settings, start, end, only, perYard, mode, locations, priceVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { rows, total } = report;
   const unit = perYard ? "yard" : mode === "week" ? "day" : "week";
