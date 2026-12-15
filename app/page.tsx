@@ -3612,6 +3612,7 @@ export default function Home() {
             const row = gridSheet.addRow([`●  ${group.label}`, "", "", group.reject ? -group.qty : group.qty, money(group.amount), group.share]);
             gridSheet.mergeCells(row.number, 1, row.number, 3);
             row.getCell(1).font = { bold: true, color: { argb } };
+            row.getCell(4).numFmt = "#,##0";
             row.getCell(5).numFmt = moneyFormat;
             row.getCell(6).alignment = { horizontal: "right" };
             if (group.reject) {
@@ -3629,6 +3630,7 @@ export default function Home() {
             ""
           ]);
           gridSheet.mergeCells(allRow.number, 1, allRow.number, 3);
+          allRow.getCell(4).numFmt = "#,##0";
           allRow.getCell(5).numFmt = moneyFormat;
           for (let column = 1; column <= 6; column += 1) {
             const cell = allRow.getCell(column);
