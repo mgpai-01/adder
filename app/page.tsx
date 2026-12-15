@@ -81,6 +81,7 @@ import { LoadingSeal } from "@/components/LoadingLogo";
 import dynamic from "next/dynamic";
 import ProductionSummary from "@/components/ProductionSummary";
 import GradeTotals from "@/components/GradeTotals";
+import { gradeGroups, gradeRowsFor } from "@/lib/gradeTotals";
 // Leaflet touches window, so the fleet map only loads in the browser — and only
 // when the Fleet tab is opened.
 const FleetMap = dynamic(() => import("@/components/FleetMap"), { ssr: false });
@@ -2803,6 +2804,70 @@ export default function Home() {
       });
       cursorY = finalY() + 18;
 
+      // This week by grade — the same panel as the person's Production Grid
+      // card, kept whole on one page. Grades with nothing are left out.
+      {
+        const gradeRows = gradeRowsFor(palletTypes, person.personEntries, (id) => getResolvedPalletTypeId(palletTypes, id));
+        const { groups } = gradeGroups(gradeRows);
+        if (groups.length > 0) {
+          const hexRgb = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+          const allTypesRow = groups.length;
+          autoTable(doc, {
+            head: [
+              [
+                {
+                  content: "THIS WEEK BY GRADE",
+                  colSpan: 4,
+                  styles: { halign: "left", fillColor: [255, 255, 255], textColor: [20, 20, 20], fontSize: 9, cellPadding: { top: 0, bottom: 4, left: 0, right: 0 }, lineWidth: 0 }
+                }
+              ],
+              ["Grade", "Qty", "Amount", "Share"]
+            ],
+            body: [
+              ...groups.map((group) => [group.label, wholeNumber(group.reject ? -group.qty : group.qty), cash(group.amount), group.share]),
+              ["ALL TYPES", wholeNumber(person.report.summary.quantity), cash(gradeRows.reduce((total, row) => total + row.weeklyAmount, 0)), ""]
+            ],
+            startY: cursorY,
+            margin: { ...tableMargin, right: pageWidth - margin - 300 },
+            tableWidth: 300,
+            pageBreak: "avoid",
+            rowPageBreak: "avoid",
+            theme: "grid",
+            styles: { font: "helvetica", fontSize: 8, textColor: [20, 20, 20], cellPadding: 3, lineColor: grid.lineColor, lineWidth: grid.lineWidth },
+            headStyles: { fillColor: [34, 48, 61], textColor: 255, fontStyle: "bold" },
+            columnStyles: {
+              0: { cellPadding: { top: 3, bottom: 3, left: 14, right: 3 } },
+              1: { halign: "right", cellWidth: 50 },
+              2: { halign: "right", cellWidth: 70 },
+              3: { halign: "right", cellWidth: 56 }
+            },
+            didParseCell: (data) => {
+              if (data.section !== "body") return;
+              if (data.row.index === allTypesRow) {
+                data.cell.styles.fontStyle = "bold";
+                data.cell.styles.fillColor = [42, 107, 64];
+                data.cell.styles.textColor = 255;
+                if (data.column.index === 0) data.cell.styles.cellPadding = 3;
+                return;
+              }
+              const group = groups[data.row.index];
+              if (data.column.index === 0) {
+                data.cell.styles.fontStyle = "bold";
+                data.cell.styles.textColor = hexRgb(group.color);
+              }
+              if (group.reject && (data.column.index === 1 || data.column.index === 2)) data.cell.styles.textColor = [180, 35, 24];
+            },
+            // A colored dot before each grade name, matching the screen.
+            didDrawCell: (data) => {
+              if (data.section !== "body" || data.column.index !== 0 || data.row.index === allTypesRow) return;
+              doc.setFillColor(...hexRgb(groups[data.row.index].color));
+              doc.circle(data.cell.x + 7, data.cell.y + data.cell.height / 2, 2.6, "F");
+            }
+          });
+          cursorY = finalY() + 18;
+        }
+      }
+
       if (amgSheets) {
         const wage = sheet?.wage ?? null;
         const bonus = sheet ? calculateWeeklyBonus(person.report.summary.totalPay, sheet) : null;
@@ -3511,6 +3576,66 @@ export default function Home() {
           supplyTotalRow.getCell(weeklyCol + 2).numFmt = moneyFormat;
           shadeRow(supplyTotalRow, "FFE8EEF3");
           outline(supplyTotalRow);
+        }
+      }
+
+      // This week by grade — the same panel as the person's Production Grid
+      // card: each grade's count, dollars and share, rejects in red, then
+      // All types. Grades with nothing this week are left out.
+      {
+        const { groups } = gradeGroups(gradeRowsFor(palletTypes, employeeEntries, (id) => getResolvedPalletTypeId(palletTypes, id)));
+        if (groups.length > 0) {
+          gridSheet.addRow([]);
+          const gradeTitle = gridSheet.addRow(["THIS WEEK BY GRADE"]);
+          gradeTitle.font = { bold: true, size: 12 };
+          const gradeHead = gridSheet.addRow(["Grade", "", "", "Qty", "Amount", "Share"]);
+          gridSheet.mergeCells(gradeHead.number, 1, gradeHead.number, 3);
+          const gradeBox = (row: GridRow) => {
+            for (let column = 1; column <= 6; column += 1) {
+              row.getCell(column).border = {
+                top: { style: "thin", color: { argb: "FFB9C2CC" } },
+                left: { style: "thin", color: { argb: "FFB9C2CC" } },
+                bottom: { style: "thin", color: { argb: "FFB9C2CC" } },
+                right: { style: "thin", color: { argb: "FFB9C2CC" } }
+              };
+            }
+          };
+          for (let column = 1; column <= 6; column += 1) {
+            const cell = gradeHead.getCell(column);
+            cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF22303D" } };
+            cell.alignment = { horizontal: column >= 4 ? "right" : "left" };
+          }
+          gradeBox(gradeHead);
+          for (const group of groups) {
+            const argb = `FF${group.color.slice(1).toUpperCase()}`;
+            const row = gridSheet.addRow([`●  ${group.label}`, "", "", group.reject ? -group.qty : group.qty, money(group.amount), group.share]);
+            gridSheet.mergeCells(row.number, 1, row.number, 3);
+            row.getCell(1).font = { bold: true, color: { argb } };
+            row.getCell(5).numFmt = moneyFormat;
+            row.getCell(6).alignment = { horizontal: "right" };
+            if (group.reject) {
+              row.getCell(4).font = { color: { argb: "FFB42318" } };
+              row.getCell(5).font = { color: { argb: "FFB42318" } };
+            }
+            gradeBox(row);
+          }
+          const allRow = gridSheet.addRow([
+            "ALL TYPES",
+            "",
+            "",
+            dayQtyTotals.reduce((total, quantity) => total + quantity, 0),
+            money(dayPayTotals.reduce((total, amount) => total + amount, 0)),
+            ""
+          ]);
+          gridSheet.mergeCells(allRow.number, 1, allRow.number, 3);
+          allRow.getCell(5).numFmt = moneyFormat;
+          for (let column = 1; column <= 6; column += 1) {
+            const cell = allRow.getCell(column);
+            cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+            cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF2A6B40" } };
+          }
+          gradeBox(allRow);
         }
       }
 

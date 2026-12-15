@@ -4,21 +4,9 @@
 // dollars and share, rejects in red, and an All types total. Pallet types
 // that share a grade line add together; a custom type added later gets its
 // own tile automatically; grades with nothing this week are hidden.
-import type { PalletType } from "@/lib/types";
+import { gradeGroups, type GradeRow } from "@/lib/gradeTotals";
 
-export type GradeRow = { pallet: PalletType; weeklyQty: number; weeklyAmount: number };
-
-// Fixed colors for the usual grades; anything else (custom types) takes the
-// next color from the spare list, in grid order.
-const KNOWN: Array<[RegExp, string]> = [
-  [/#\s*1\b/, "#2a6b40"],
-  [/#\s*2\b/, "#6a9e78"],
-  [/^regular$/i, "#3b82c4"],
-  [/^block$/i, "#c98a2b"],
-  [/cut/i, "#8b6bd1"]
-];
-const SPARE = ["#0f9488", "#d9467a", "#5b6ee1", "#9a7b2f", "#4b8f2f", "#c2410c", "#64748b"];
-const REJECT = "#d64545";
+export type { GradeRow };
 
 const whole = (value: number) => Math.round(value).toLocaleString("en-US");
 const money = (value: number) =>
@@ -35,27 +23,8 @@ export default function GradeTotals({
   totalAmount: number;
   weekLabel: string;
 }) {
-  type Group = { key: string; label: string; qty: number; amount: number; reject: boolean };
-  const groups = new Map<string, Group>();
-  for (const { pallet, weeklyQty, weeklyAmount } of rows) {
-    const reject = pallet.category === "QC Deductions";
-    const label = reject ? "Rejects" : (pallet.description || pallet.code).trim();
-    const key = reject ? "__rejects" : label.toLowerCase().replace(/\s+/g, " ");
-    const group = groups.get(key) ?? { key, label, qty: 0, amount: 0, reject };
-    group.qty += weeklyQty;
-    group.amount += weeklyAmount;
-    groups.set(key, group);
-  }
-  // Rejects last, the rest in the grid's own order.
-  // Only grades with a number this week; empty ones are left out.
-  const list = [...groups.values()].filter((group) => group.qty !== 0).sort((a, b) => Number(a.reject) - Number(b.reject));
-  let spare = 0;
-  const colorOf = new Map<string, string>();
-  for (const group of list) {
-    const known = group.reject ? REJECT : KNOWN.find(([test]) => test.test(group.label))?.[1];
-    colorOf.set(group.key, known ?? SPARE[spare++ % SPARE.length]);
-  }
-  const good = list.filter((group) => !group.reject).reduce((sum, group) => sum + Math.max(0, group.qty), 0);
+  const { groups: list, good } = gradeGroups(rows);
+  const colorOf = new Map(list.map((group) => [group.key, group.color]));
   const share = (qty: number) => (good > 0 ? `${Math.round((qty / good) * 100)}%` : "—");
 
   return (
