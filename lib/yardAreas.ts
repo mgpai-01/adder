@@ -65,6 +65,16 @@ async function build(key: string): Promise<{ yards: YardArea[]; warnings: string
         yards.push(fromPlace(yard, place));
         continue;
       }
+      // The Samsara geofence drawn at this yard's street address wins — no
+      // geocoding guess. (A geocoded point that missed the geofence left a
+      // small circle that didn't cover where trailers park, e.g. Meza showing
+      // 0 while Samsara had 5 trailers inside MEZA YARD.)
+      const street = squash((yard.address ?? "").split(",")[0]);
+      const byAddress = street ? places.find((item) => squash(item.address.split(",")[0]) === street) : undefined;
+      if (byAddress) {
+        yards.push(fromPlace(yard, byAddress));
+        continue;
+      }
       if (!key) throw new Error("TOMTOM_API_KEY is not set in Vercel (needed to place address yards)");
       const spot = await yardPosition(yard, key);
       const place = placeNear(places, spot.lat, spot.lon);
