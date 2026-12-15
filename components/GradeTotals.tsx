@@ -31,7 +31,7 @@ export default function GradeTotals({
     <div className="grid w-full gap-3 rounded-[10px] border border-steel-100 bg-gradient-to-b from-[#fbfcfb] to-[#f4f7f5] p-3 sm:grid-cols-[1fr_150px] lg:ml-auto lg:w-auto lg:min-w-[560px] lg:flex-1">
       <div className="min-w-0">
         <div className="mb-2 flex items-baseline justify-between gap-2">
-          <h4 className="text-[11px] font-black uppercase tracking-[0.08em] text-steel-600">This week by grade</h4>
+          <h4 className="text-[11px] font-black uppercase tracking-[0.08em] text-steel-600">This week&apos;s totals</h4>
           <span className="text-[11px] text-steel-400">{weekLabel}</span>
         </div>
         <div className="mb-3 flex h-2.5 overflow-hidden rounded-full bg-steel-100" aria-hidden>

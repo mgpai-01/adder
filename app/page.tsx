@@ -2816,7 +2816,7 @@ export default function Home() {
             head: [
               [
                 {
-                  content: "THIS WEEK BY GRADE",
+                  content: "THIS WEEK'S TOTALS",
                   colSpan: 4,
                   styles: { halign: "left", fillColor: [255, 255, 255], textColor: [20, 20, 20], fontSize: 9, cellPadding: { top: 0, bottom: 4, left: 0, right: 0 }, lineWidth: 0 }
                 }
@@ -3586,7 +3586,7 @@ export default function Home() {
         const { groups } = gradeGroups(gradeRowsFor(palletTypes, employeeEntries, (id) => getResolvedPalletTypeId(palletTypes, id)));
         if (groups.length > 0) {
           gridSheet.addRow([]);
-          const gradeTitle = gridSheet.addRow(["THIS WEEK BY GRADE"]);
+          const gradeTitle = gridSheet.addRow(["THIS WEEK'S TOTALS"]);
           gradeTitle.font = { bold: true, size: 12 };
           const gradeHead = gridSheet.addRow(["Grade", "", "", "Qty", "Amount", "Share"]);
           gridSheet.mergeCells(gradeHead.number, 1, gradeHead.number, 3);

@@ -1,5 +1,5 @@
 // Groups a person's week of pallets by the grade line under each pallet name
-// ("GRADE A #1", "REGULAR", "BLOCK"…). Shared by the Production Grid's
+// all the #1s, all the #2s, Regular and Block. Shared by the Production Grid's
 // "This week by grade" panel, the Excel export and the Pay PDF, so all three
 // show the same numbers. Pallet types that share a grade line add together,
 // rejects come last, and grades with nothing this week are left out.
@@ -17,6 +17,12 @@ const KNOWN: Array<[RegExp, string]> = [
   [/^block$/i, "#c98a2b"],
   [/cut/i, "#8b6bd1"]
 ];
+const COMMON: Array<[RegExp, string]> = [
+  [/#\s*1\b/, "#1"],
+  [/#\s*2\b/, "#2"],
+  [/\bregular\b/i, "Regular"],
+  [/\bblock\b/i, "Block"]
+];
 const SPARE = ["#0f9488", "#d9467a", "#5b6ee1", "#9a7b2f", "#4b8f2f", "#c2410c", "#64748b"];
 const REJECT = "#d64545";
 
@@ -24,7 +30,11 @@ export function gradeGroups(rows: GradeRow[]): { groups: GradeGroup[]; good: num
   const byKey = new Map<string, Omit<GradeGroup, "color" | "share">>();
   for (const { pallet, weeklyQty, weeklyAmount } of rows) {
     const reject = pallet.category === "QC Deductions";
-    const label = reject ? "Rejects" : (pallet.description || pallet.code).trim();
+    const name = (pallet.description || pallet.code).trim();
+    // Every #1 adds together, every #2, every Regular and every Block, from
+    // any station; anything else (cut, custom types) keeps its own name.
+    const common = COMMON.find(([test]) => test.test(name))?.[1];
+    const label = reject ? "Rejects" : common ?? name;
     const key = reject ? "__rejects" : label.toLowerCase().replace(/\s+/g, " ");
     const group = byKey.get(key) ?? { key, label, qty: 0, amount: 0, reject };
     group.qty += weeklyQty;
