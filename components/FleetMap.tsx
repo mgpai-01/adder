@@ -118,6 +118,28 @@ function popupHtml(item: FleetItem, yardName?: string, streamError = ""): string
 // and geofence search under it (components/FleetSections).
 const LAST_FLEET_KEY = "mgp-fleet-last";
 
+type HintKind = "" | "wheel" | "touch";
+
+function ScrollHint({ register }: { register: { current: (kind: HintKind) => void } }) {
+  const [hint, setHint] = useState<HintKind>("");
+  const [isMac, setIsMac] = useState(true);
+  useEffect(() => {
+    setIsMac(/Mac|iPhone|iPad/i.test(navigator.userAgent));
+    register.current = setHint;
+    return () => {
+      register.current = () => undefined;
+    };
+  }, [register]);
+  if (!hint) return null;
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[700] grid place-items-center bg-steel-900/45">
+      <p className="rounded bg-steel-900/90 px-4 py-2.5 text-sm font-black text-white shadow-lg">
+        {hint === "touch" ? "Use two fingers to move the map" : <>Pinch, or hold {isMac ? "⌘" : "Ctrl"} while scrolling, to zoom the map</>}
+      </p>
+    </div>
+  );
+}
+
 export default function FleetMap({ darkMode, layout = "panel" }: { darkMode: boolean; layout?: "panel" | "page" }) {
   const isPage = layout === "page";
   const [items, setItems] = useState<FleetItem[]>([]);
@@ -145,11 +167,11 @@ export default function FleetMap({ darkMode, layout = "panel" }: { darkMode: boo
   // short hint shows. In full screen there's no page to scroll, so the wheel
   // zooms as usual.
   const mapFrame = useRef<HTMLDivElement | null>(null);
-  const [scrollHint, setScrollHint] = useState<"" | "wheel" | "touch">("");
-  const [isMac, setIsMac] = useState(true);
-  useEffect(() => {
-    setIsMac(/Mac|iPhone|iPad/i.test(navigator.userAgent));
-  }, []);
+  // The hint lives in its own small component (ScrollHint): showing and
+  // hiding it used to re-render this whole page — map, pins and yard tables —
+  // which made scrolling over the map stutter.
+  const hintRef = useRef<(kind: HintKind) => void>(() => undefined);
+  const setScrollHint = (kind: HintKind) => hintRef.current(kind);
   useEffect(() => {
     const frame = mapFrame.current;
     if (!frame || expanded) return;
@@ -988,13 +1010,7 @@ export default function FleetMap({ darkMode, layout = "panel" }: { darkMode: boo
           className={`relative isolate overflow-hidden rounded border ${darkMode ? "border-white/10" : "border-steel-100"} ${expanded ? "min-h-[35vh]" : isPage ? "h-[55vh] min-h-[360px] sm:h-[62vh] sm:min-h-[420px]" : "h-[340px]"}`}
         >
           <div ref={mapNode} className="absolute inset-0 z-0" />
-          {scrollHint && (
-            <div className="pointer-events-none absolute inset-0 z-[700] grid place-items-center bg-steel-900/45">
-              <p className="rounded bg-steel-900/90 px-4 py-2.5 text-sm font-black text-white shadow-lg">
-                {scrollHint === "touch" ? "Use two fingers to move the map" : <>Pinch, or hold {isMac ? "⌘" : "Ctrl"} while scrolling, to zoom the map</>}
-              </p>
-            </div>
-          )}
+          <ScrollHint register={hintRef} />
           <button
             type="button"
             onClick={fitAll}
