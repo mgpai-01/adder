@@ -50,6 +50,12 @@ async function build(key: string): Promise<{ yards: YardArea[]; warnings: string
   const yards: YardArea[] = [];
   for (const yard of YARDS) {
     try {
+      const byId = yard.samsaraPlaceId ? places.find((item) => item.id === yard.samsaraPlaceId) : undefined;
+      if (byId) {
+        // Place-only yards follow Samsara's name, so a rename shows up here.
+        yards.push(fromPlace(yard.address ? yard : { ...yard, name: byId.name }, byId));
+        continue;
+      }
       if (yard.samsaraPlace) {
         // Best match wins: the exact name, then a name that starts with it,
         // then one that contains it — never just the first alphabetically.
