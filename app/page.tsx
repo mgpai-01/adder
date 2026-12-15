@@ -80,6 +80,7 @@ import SupplyPriceEditor from "@/components/SupplyPriceEditor";
 import { LoadingSeal } from "@/components/LoadingLogo";
 import dynamic from "next/dynamic";
 import ProductionSummary from "@/components/ProductionSummary";
+import GradeTotals from "@/components/GradeTotals";
 // Leaflet touches window, so the fleet map only loads in the browser — and only
 // when the Fleet tab is opened.
 const FleetMap = dynamic(() => import("@/components/FleetMap"), { ssr: false });
@@ -8073,6 +8074,26 @@ function ProductionGrid({
                         </button>
                       </div>
                     ))}
+                    {/* The week by grade (#1, #2, Regular, Block…, custom types
+                        too), from the same per-pallet figures as the grid. */}
+                    {(() => {
+                      const gradeRows = activePallets.map((pallet) => {
+                        const weeklyQty = employeeEntries.reduce(
+                          (total, entry) =>
+                            total + entry.lines.reduce((lineTotal, line) => lineTotal + (getResolvedPalletTypeId(palletTypes, line.palletTypeId) === pallet.id ? line.quantity : 0), 0),
+                          0
+                        );
+                        return { pallet, weeklyQty, weeklyAmount: weeklyQty * pallet.rate };
+                      });
+                      return (
+                        <GradeTotals
+                          rows={gradeRows}
+                          totalQty={employeeReport.summary.quantity}
+                          totalAmount={gradeRows.reduce((total, row) => total + row.weeklyAmount, 0)}
+                          weekLabel={`${formatDayHeader(weekDays[0])} – ${formatDayHeader(weekDays[weekDays.length - 1])}`}
+                        />
+                      );
+                    })()}
                   </div>
                 );
               })()}
