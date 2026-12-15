@@ -2547,7 +2547,43 @@ export default function Home() {
       return [...palletRows, ...supplyRows];
     });
 
-    const csv = [header, ...rows]
+    // This week's totals under the line-by-line data, as its own table with
+    // its own header: per person and week, each group (#1, #2, Regular,
+    // Block, cut, custom types, Rejects) and an All types row — the same
+    // numbers as the panel on the Production Grid card.
+    const totalsByPerson = new Map<string, DailyEntry[]>();
+    filteredEntries.forEach((entry) => {
+      const key = `${entry.employeeId}|${getWeekKey(entry.date)}`;
+      totalsByPerson.set(key, [...(totalsByPerson.get(key) ?? []), entry]);
+    });
+    const totalsRows: (string | number)[][] = [];
+    Array.from(totalsByPerson.entries())
+      .map(([key, personEntries]) => {
+        const [employeeId, week] = key.split("|");
+        return { employeeId, week, personEntries, name: employeeList.find((item) => item.id === employeeId)?.name ?? employeeId };
+      })
+      .sort((a, b) => a.week.localeCompare(b.week) || compareByLastName(a.name, b.name))
+      .forEach(({ name, week, personEntries }) => {
+        const gradeRows = gradeRowsFor(palletTypes, personEntries, (id) => getResolvedPalletTypeId(palletTypes, id));
+        const { groups } = gradeGroups(gradeRows);
+        if (groups.length === 0) return;
+        for (const group of groups) {
+          totalsRows.push([week, name, group.label, group.reject ? -group.qty : group.qty, group.amount.toFixed(2), group.share]);
+        }
+        totalsRows.push([
+          week,
+          name,
+          "All types",
+          personEntries.reduce((total, entry) => total + calculateEntry(entry, palletTypes, settings).quantity, 0),
+          gradeRows.reduce((total, row) => total + row.weeklyAmount, 0).toFixed(2),
+          ""
+        ]);
+      });
+    const totalsSection = totalsRows.length
+      ? [[], ["THIS WEEK'S TOTALS"], ["Week", "Employee", "Group", "Quantity", "Amount", "Share"], ...totalsRows]
+      : [];
+
+    const csv = [header, ...rows, ...totalsSection]
       .map((row) => row.map((cell) => `"${String(cell).replace(/"/g, '""')}"`).join(","))
       .join("\n");
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
