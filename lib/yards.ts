@@ -15,7 +15,10 @@ export const YARDS: Yard[] = [
   // The id stays "merrill" so saved yard-alert timers keep working.
   { id: "merrill", name: "Meza (Fontana)", address: "14619 Merrill Ave, Fontana, CA 92335", production: true },
   { id: "citrus", name: "Citrus (Riverside)", address: "1326 W Citrus St, Riverside, CA 92507", production: true },
-  { id: "fedex", name: "FedEx #26", samsaraPlace: "FedEx #26" },
+  // Samsara no longer has a place named "FedEx #26": the FedEx site at
+  // 330 Resource Dr is two places side by side, Down Stairs and Up Stairs.
+  { id: "fedex", name: "FedEx Down Stairs", samsaraPlace: "FedEx Down Stairs" },
+  { id: "fedexup", name: "FedEx Up Stairs", samsaraPlace: "Fedex Up Stairs" },
   // Samsara place "US Elogistic 1002 S Carnegie Ave ONTARIO" — named in full
   // because other Samsara places also mention US Elogistic (e.g. Tamarind).
   { id: "uselogistic", name: "US Elogistic (Ontario)", samsaraPlace: "US Elogistic 1002 S Carnegie" }
