@@ -3,7 +3,7 @@
 // #1", "REGULAR", "BLOCK"…), with a colored mix bar, each grade's count,
 // dollars and share, rejects in red, and an All types total. Pallet types
 // that share a grade line add together; a custom type added later gets its
-// own tile automatically. Server-safe (no hooks).
+// own tile automatically; grades with nothing this week are hidden.
 import type { PalletType } from "@/lib/types";
 
 export type GradeRow = { pallet: PalletType; weeklyQty: number; weeklyAmount: number };
@@ -47,7 +47,8 @@ export default function GradeTotals({
     groups.set(key, group);
   }
   // Rejects last, the rest in the grid's own order.
-  const list = [...groups.values()].sort((a, b) => Number(a.reject) - Number(b.reject));
+  // Only grades with a number this week; empty ones are left out.
+  const list = [...groups.values()].filter((group) => group.qty !== 0).sort((a, b) => Number(a.reject) - Number(b.reject));
   let spare = 0;
   const colorOf = new Map<string, string>();
   for (const group of list) {
