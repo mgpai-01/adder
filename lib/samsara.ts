@@ -220,6 +220,9 @@ type AssetPoint = {
   speed?: { gpsSpeedMetersPerSecond?: number; ecuSpeedMetersPerSecond?: number };
 };
 
+// A unit silent this long is treated as a dead/retired record, not parked.
+const DEAD_AFTER_MS = 7 * 86_400_000;
+
 // RFC 3339 without milliseconds — some Samsara endpoints reject the ".123".
 const rfc3339 = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -521,13 +524,25 @@ export async function fetchFleetSnapshot(): Promise<FleetSnapshot> {
   // Every Samsara record is its own pin. Two records can share a unit number
   // and still be different trailers (e.g. "107MGP-TR 1990 WIL" at Meza and
   // a 107MGP box at FedEx #26), so nothing is merged by number.
-  const unpaired = (item: FleetItem) => item.kind === "trailer" && trailerTracker.get(item.id) === "none";
+  // Off the map and yard board (listed under No GPS with their last spot):
+  // trailer records with no tracker paired, and anything silent 7+ days — a
+  // dead or retired record (e.g. an old 016MGP truck record last seen 138
+  // days ago at Citrus) must not look parked there now.
+  const unpaired = (item: FleetItem) =>
+    (item.kind === "trailer" && trailerTracker.get(item.id) === "none") || Date.now() - when(item.time) > DEAD_AFTER_MS;
   const items = all.filter((item) => !unpaired(item)).sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
   const silentUnits: SilentUnit[] = [
     ...silent,
     ...all
       .filter(unpaired)
-      .map((item) => ({ id: item.id, name: item.name, kind: item.kind, size: item.size, tracker: "none" as const, lastSeen: item }))
+      .map((item) => ({
+        id: item.id,
+        name: item.name,
+        kind: item.kind,
+        size: item.size,
+        tracker: item.kind === "trailer" && trailerTracker.get(item.id) === "none" ? ("none" as const) : ("installed" as const),
+        lastSeen: item
+      }))
   ];
   return { items, silent: silentUnits, warnings, notes, fetchedAt: new Date().toISOString(), streamError };
 }
