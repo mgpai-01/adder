@@ -10,7 +10,6 @@
 // `samsaraPlaceId`: the Samsara place's permanent ID. It never changes when
 // the place is renamed in Samsara, so a rename can't drop a yard off the board
 // (that's how "FedEx #26" vanished). Looked up first; name/address are fallbacks.
-// A place-only yard (no address) shows Samsara's current place name.
 export type Yard = { id: string; name: string; address?: string; samsaraPlace?: string; samsaraPlaceId?: string; production?: boolean };
 
 export const YARDS: Yard[] = [
@@ -19,10 +18,9 @@ export const YARDS: Yard[] = [
   // The id stays "merrill" so saved yard-alert timers keep working.
   { id: "merrill", name: "Meza (Fontana)", samsaraPlaceId: "6100002488283", address: "14619 Merrill Ave, Fontana, CA 92335", production: true },
   { id: "citrus", name: "Citrus (Riverside)", samsaraPlaceId: "6100000327517", address: "1326 W Citrus St, Riverside, CA 92507", production: true },
-  // Samsara no longer has a place named "FedEx #26": the FedEx site at
-  // 330 Resource Dr is two places side by side, Down Stairs and Up Stairs.
-  { id: "fedex", name: "FedEx Down Stairs", samsaraPlaceId: "24900088", samsaraPlace: "FedEx Down Stairs" },
-  { id: "fedexup", name: "FedEx Up Stairs", samsaraPlaceId: "6100003842015", samsaraPlace: "Fedex Up Stairs" },
+  // No FedEx column for now (kept off the board on request). The FedEx site at
+  // 330 Resource Dr is Samsara places 24900088 "FedEx Down Stairs" and
+  // 6100003842015 "Fedex Up Stairs" — add them here by ID to bring it back.
   // Samsara place "US Elogistic 1002 S Carnegie Ave ONTARIO" — named in full
   // because other Samsara places also mention US Elogistic (e.g. Tamarind).
   { id: "uselogistic", name: "US Elogistic (Ontario)", samsaraPlaceId: "6100002982931", samsaraPlace: "US Elogistic 1002 S Carnegie" }

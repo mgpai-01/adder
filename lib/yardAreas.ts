@@ -52,8 +52,8 @@ async function build(key: string): Promise<{ yards: YardArea[]; warnings: string
     try {
       const byId = yard.samsaraPlaceId ? places.find((item) => item.id === yard.samsaraPlaceId) : undefined;
       if (byId) {
-        // Place-only yards follow Samsara's name, so a rename shows up here.
-        yards.push(fromPlace(yard.address ? yard : { ...yard, name: byId.name }, byId));
+        // The column keeps its own title; "Geofence:" shows Samsara's current name.
+        yards.push(fromPlace(yard, byId));
         continue;
       }
       if (yard.samsaraPlace) {
