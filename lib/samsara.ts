@@ -261,11 +261,6 @@ const STREAM_ID_CHUNK = 20;
 // cut off part-way, which handed back OLDER points). Anything quiet for
 // longer still gets its spot from the older v1 call, which runs alongside.
 const STREAM_WINDOW_HOURS = 12;
-// Units with nothing in that window (parked trailers whose tag only checks in
-// now and then, or is only "Seen by Samsara Network") get a second, longer
-// look so a sighting from yesterday isn't missed.
-const QUIET_WINDOW_DAYS = 7;
-const QUIET_TIME_LIMIT_MS = 10_000;
 // If the stream is slower than this, the map goes ahead with the older call.
 const STREAM_TIME_LIMIT_MS = 15_000;
 
@@ -333,19 +328,6 @@ async function fetchAssetPoints(ids: string[]): Promise<{ points: Map<string, As
     for (const params of attempts) {
       try {
         points = await withTimeLimit(streamPoints(ids, params), STREAM_TIME_LIMIT_MS);
-        const quiet = ids.filter((id) => !points!.has(id));
-        if (quiet.length > 0) {
-          try {
-            const more = await withTimeLimit(
-              streamPoints(quiet, { ...params, startTime: rfc3339(now - QUIET_WINDOW_DAYS * 86_400_000) }),
-              QUIET_TIME_LIMIT_MS
-            );
-            for (const [id, point] of more) points.set(id, point);
-          } catch (error) {
-            // The 12-hour answer still stands; the older call fills the rest.
-            console.warn(`Samsara ${QUIET_WINDOW_DAYS}-day look for quiet units failed: ${error instanceof Error ? error.message : "failed"}`);
-          }
-        }
         break;
       } catch (error) {
         failures.push(error instanceof Error ? error.message : "failed");
@@ -524,11 +506,8 @@ export async function fetchFleetSnapshot(): Promise<FleetSnapshot> {
   if (silent.length > 0) notes.push(`${silent.length} trailer(s) in Samsara have no location on record, so they aren't on the map (see the No GPS 24h+ tab).`);
 
   const all = [...trucks, ...gpsTrailers, ...assets].map((item) => {
-    // The trailer list carries the name people set in Samsara; the stats feed
-    // can still carry the tracker's serial (e.g. "GCGA-NKP-6PW").
-    const name = trailerNames.get(item.id) || item.name;
-    const kind = classify(name, item.kind);
-    return { ...item, name, kind, size: kind === "trailer" ? trailerSize(name) : "" };
+    const kind = classify(item.name, item.kind);
+    return { ...item, kind, size: kind === "trailer" ? trailerSize(item.name) : "" };
   });
   // Every Samsara record is its own pin. Two records can share a unit number
   // and still be different trailers (e.g. "107MGP-TR 1990 WIL" at Meza and
