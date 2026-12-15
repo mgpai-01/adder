@@ -51,7 +51,12 @@ export type LocationSource = { feed: string; time: string; lat: number; lng: num
 // tracked trailer's last GPS however old it is, so these have never reported
 // a location: either no tracker is paired with them ("none"), or one is but
 // it has never sent a fix ("installed").
-export type SilentUnit = { id: string; name: string; kind: FleetKind; size: string; tracker: "none" | "installed" | "unknown" };
+//
+// A trailer record with NO tracker paired but an old location (lastSeen) goes
+// here too: its spot is from a tracker that has since been moved to another
+// trailer (e.g. tag GCGA-NKP-6PW was its own record, then moved to 237MGP), so
+// it must not show as parked in a yard.
+export type SilentUnit = { id: string; name: string; kind: FleetKind; size: string; tracker: "none" | "installed" | "unknown"; lastSeen?: FleetItem };
 
 // streamError: why Samsara's newer asset location stream was refused, if it
 // was (the older call is used instead) — shown with the location sources.
@@ -429,10 +434,14 @@ export async function fetchFleetSnapshot(): Promise<FleetSnapshot> {
   // asset location, which put trailers where they used to be.
   const placed = new Map([...trucks, ...gpsTrailers].map((item) => [item.id, item]));
   const trailerNames = new Map(trailers.filter((row) => row.id).map((row) => [row.id as string, str(row.name)]));
+  // Samsara leaves installedGateway out when a trailer has no tracker. If it
+  // lists one for any trailer, the token can see trackers, so a missing one
+  // means none is paired.
+  const gatewaysListed = trailers.some((row) => row.installedGateway?.serial);
   const trailerTracker = new Map(
     trailers
       .filter((row) => row.id)
-      .map((row) => [row.id as string, row.installedGateway === undefined ? "unknown" : row.installedGateway?.serial ? "installed" : "none"] as const)
+      .map((row) => [row.id as string, row.installedGateway?.serial ? "installed" : gatewaysListed ? "none" : "unknown"] as const)
   );
   const equipmentNames = new Map(equipment.filter((row) => row.id).map((row) => [row.id as string, str(row.name)]));
 
@@ -512,8 +521,14 @@ export async function fetchFleetSnapshot(): Promise<FleetSnapshot> {
   // Every Samsara record is its own pin. Two records can share a unit number
   // and still be different trailers (e.g. "107MGP-TR 1990 WIL" at Meza and
   // a 107MGP box at FedEx #26), so nothing is merged by number.
-  const items = all.sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
-  const silentUnits = silent;
+  const unpaired = (item: FleetItem) => item.kind === "trailer" && trailerTracker.get(item.id) === "none";
+  const items = all.filter((item) => !unpaired(item)).sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name));
+  const silentUnits: SilentUnit[] = [
+    ...silent,
+    ...all
+      .filter(unpaired)
+      .map((item) => ({ id: item.id, name: item.name, kind: item.kind, size: item.size, tracker: "none" as const, lastSeen: item }))
+  ];
   return { items, silent: silentUnits, warnings, notes, fetchedAt: new Date().toISOString(), streamError };
 }
 

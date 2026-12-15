@@ -772,10 +772,12 @@ function NoGpsSection({
   type Row = { id: string; name: string; kind: string; size: string; label: string; item: FleetItem | null; tracker?: SilentUnit["tracker"] };
   // No location on record at all (see SilentUnit): say why, not a guess at days.
   const neverLabel = (tracker?: SilentUnit["tracker"]) => (tracker === "none" ? "No tracker installed" : "Never reported");
+  // A record with no tracker but an old spot: say so, and still show where it was.
+  const statusOf = (row: Row) => (row.tracker === "none" ? (row.item ? "No tracker paired" : neverLabel(row.tracker)) : row.item ? since(row.item.time) : neverLabel(row.tracker));
   const asLabel = (name: string) => unitLabel({ name } as FleetItem);
   const all: Row[] = [
     ...quiet.map((item) => ({ id: item.id, name: item.name, kind: item.kind, size: item.size, label: unitLabel(item), item })),
-    ...silent.map((unit) => ({ id: unit.id, name: unit.name, kind: unit.kind, size: unit.size, label: asLabel(unit.name), item: null, tracker: unit.tracker }))
+    ...silent.map((unit) => ({ id: unit.id, name: unit.name, kind: unit.kind, size: unit.size, label: asLabel(unit.name), item: unit.lastSeen ?? null, tracker: unit.tracker }))
   ];
   const active = all.filter((row) => !isMuted(row.id));
   const mutedRows = all.filter((row) => isMuted(row.id));
@@ -822,7 +824,7 @@ function NoGpsSection({
             item: { kind: row.kind, size: row.size } as FleetItem,
             label: row.label,
             name: row.name,
-            status: row.item ? since(row.item.time) : neverLabel(row.tracker),
+            status: statusOf(row),
             statusTone: "bad",
             meta: [row.kind === "asset" ? "Other" : row.kind, row.item ? `Last seen: ${whereOf(row.item)}` : "No location on record"].join(" · "),
             actions: [
@@ -860,7 +862,7 @@ function NoGpsSection({
                     {row.name}
                   </td>
                   <td className="px-3 py-2 text-center font-bold capitalize">{row.kind === "asset" ? "Other" : row.kind}</td>
-                  <td className="whitespace-nowrap px-3 py-2 text-center font-black text-red-600">{row.item ? since(row.item.time) : neverLabel(row.tracker)}</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-center font-black text-red-600">{statusOf(row)}</td>
                   <td className={`whitespace-nowrap px-3 py-2 text-center font-bold ${muted}`}>{row.item ? stamp(row.item.time) : "—"}</td>
                   <td className="max-w-[240px] truncate px-3 py-2 font-bold" title={row.item ? whereOf(row.item) : ""}>
                     {row.item ? whereOf(row.item) : <span className={muted}>No location on record</span>}
