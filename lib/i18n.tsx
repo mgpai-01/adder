@@ -165,6 +165,7 @@ export const esDict: Record<string, string> = {
   "All Time": "Todo el Tiempo",
   "Custom": "Personalizado",
   "No production yet": "Sin producción aún",
+  Rejects: "Rechazos",
   "Per-yard production · {period} · {total} pallets": "Producción por patio · {period} · {total} tarimas"
 };
 

@@ -317,7 +317,7 @@ function LiveBoardScreen() {
   }, [entries, locationFilter, periodMode, selectedDate, selectedWeek, rangeStart, rangeEnd, shiftFilter]);
 
   const repairerRows = useMemo(() => {
-    type Acc = { employeeId: string; name: string; photo?: string; locationId: string; shift: Shift; quantity: number; palletMap: Map<string, { id: string; name: string; label: string; quantity: number }> };
+    type Acc = { employeeId: string; name: string; photo?: string; locationId: string; shift: Shift; quantity: number; rejects: number; palletMap: Map<string, { id: string; name: string; label: string; quantity: number }> };
     const totals = new Map<string, Acc>();
     for (const entry of filteredEntries) {
       const row = totals.get(entry.employeeId) ?? {
@@ -327,6 +327,7 @@ function LiveBoardScreen() {
         locationId: entry.locationId,
         shift: entry.shift,
         quantity: 0,
+        rejects: 0,
         palletMap: new Map<string, { id: string; name: string; label: string; quantity: number }>()
       };
       row.quantity += quantityForEntry(entry, palletTypeList);
@@ -335,7 +336,13 @@ function LiveBoardScreen() {
       for (const line of entry.lines ?? []) {
         const pallet = findPalletType(palletTypeList, line.palletTypeId);
         // Skip QC deductions and any pallet with no name (orphaned customs).
-        if (!pallet || pallet.category === "QC Deductions") continue;
+        if (!pallet) continue;
+        // Rejects get their own red column on the board, so the crew sees
+        // them and the table's totals match the yard total.
+        if (pallet.category === "QC Deductions") {
+          row.rejects += Number(line.quantity || 0);
+          continue;
+        }
         const quantity = Number(line.quantity || 0);
         if (!quantity) continue;
         const key = pallet?.id ?? line.palletTypeId;
@@ -755,7 +762,7 @@ function YardTab({ active, onClick, children }: { active: boolean; onClick: () =
   );
 }
 
-type BoardRow = { employeeId: string; name: string; photo?: string; locationId: string; shift: Shift; quantity: number; pallets?: { id: string; name: string; label: string; quantity: number }[] };
+type BoardRow = { employeeId: string; name: string; photo?: string; locationId: string; shift: Shift; quantity: number; rejects?: number; pallets?: { id: string; name: string; label: string; quantity: number }[] };
 
 // Scales its content down uniformly so it always fits the available width —
 // like "fit to page". The inner table is laid out at its natural size (each
@@ -898,6 +905,8 @@ function MatrixTable({
   // Natural layout in both sizes: each column is only as wide as its longest
   // whole word, so names wrap between words and never break mid-letter. The
   // whole grid is then scaled by FitWidth to fit its container.
+  const rejectTotal = rows.reduce((sum, row) => sum + (row.rejects ?? 0), 0);
+  const showRejects = rejectTotal > 0;
   const headCap = large ? "mx-auto max-w-[7.5rem]" : "mx-auto max-w-[3.75rem]";
   const table = (
     <table className="border-collapse">
@@ -922,13 +931,16 @@ function MatrixTable({
               </th>
             );
           })}
+          {showRejects && (
+            <th className={`${large ? "px-3" : "px-1"} align-bottom text-center font-black uppercase tracking-wide text-[#ff8a80] ${s.head}`}>{t("Rejects")}</th>
+          )}
           <th className={`pl-3 text-right align-bottom font-black uppercase tracking-wide text-[#aef2bc] ${s.head}`}>{t("Total")}</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((row) => {
           const lookup = new Map((row.pallets ?? []).map((pallet) => [pallet.id, pallet.quantity]));
-          const rowTotal = (row.pallets ?? []).reduce((sum, pallet) => sum + pallet.quantity, 0);
+          const rowTotal = (row.pallets ?? []).reduce((sum, pallet) => sum + pallet.quantity, 0) - (row.rejects ?? 0);
           return (
             <tr key={row.employeeId} className="border-t border-white/5">
               <td className={`${s.nameW} ${large ? "" : "whitespace-normal"} text-left font-bold leading-tight ${s.name}`}>{row.name}</td>
@@ -940,6 +952,16 @@ function MatrixTable({
                   </td>
                 );
               })}
+              {showRejects && (
+                <td className={`whitespace-nowrap text-center tabular-nums ${s.num}`}>
+                  {row.rejects ? (
+                    // A red badge, so whoever got rejects sees it from across the yard.
+                    <span className="inline-block rounded-md bg-[#d64545]/25 px-[0.45em] font-black text-[#ff8a80] ring-1 ring-[#ff8a80]/50">−{wholeNumber(row.rejects)}</span>
+                  ) : (
+                    <span className="text-white/15">·</span>
+                  )}
+                </td>
+              )}
               <td className={`whitespace-nowrap text-right font-black tabular-nums ${s.rowTotal}`}>{wholeNumber(rowTotal)}</td>
             </tr>
           );
@@ -951,7 +973,10 @@ function MatrixTable({
           {columns.map((column) => (
             <td key={column.id} className={`whitespace-nowrap text-center font-black tabular-nums text-[#aef2bc] ${s.footNum}`}>{wholeNumber(column.total)}</td>
           ))}
-          <td className={`whitespace-nowrap text-right font-black tabular-nums text-[#aef2bc] ${s.footTotal}`}>{wholeNumber(producedTotal)}</td>
+          {showRejects && (
+            <td className={`whitespace-nowrap text-center font-black tabular-nums text-[#ff8a80] ${s.footNum}`}>−{wholeNumber(rejectTotal)}</td>
+          )}
+          <td className={`whitespace-nowrap text-right font-black tabular-nums text-[#aef2bc] ${s.footTotal}`}>{wholeNumber(producedTotal - rejectTotal)}</td>
         </tr>
       </tfoot>
     </table>
