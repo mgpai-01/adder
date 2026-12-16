@@ -831,10 +831,11 @@ function YardColumn({ yard, menu, large = false }: { yard: { id: string; name: s
       columnMap.set(pallet.id, column);
     }
   }
-  // The expanded (TV) view leaves out pallet types nobody made in this
-  // period: a column of dots only takes room from the numbers that matter.
+  // Pallet types nobody made in this period are left out, on the board and
+  // the expanded (TV) view: a column of dots only takes room from the
+  // numbers that matter. A type shows up as soon as someone makes one.
   const columns = Array.from(columnMap.values())
-    .filter((column) => !large || column.total !== 0)
+    .filter((column) => column.total !== 0)
     .sort((a, b) => b.total - a.total);
   const producedTotal = columns.reduce((sum, column) => sum + column.total, 0);
 
