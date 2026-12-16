@@ -645,8 +645,10 @@ function LiveBoardScreen() {
           </div>
           <div className="min-h-0 flex-1 overflow-auto p-8">
             {expanded === "board" && (
-              <div className="flex flex-col gap-6">
-                {yardColumns.map((yard) => (
+              <div className="flex h-full min-h-[480px] flex-col gap-6">
+                {/* Only yards with production take TV space; if none has any
+                    yet, they all show with their "No production yet". */}
+                {(yardColumns.some((yard) => yard.total !== 0) ? yardColumns.filter((yard) => yard.total !== 0) : yardColumns).map((yard) => (
                   <YardColumn key={yard.id} yard={yard} menu={yardPalletMenu(yard.id, palletTypeList)} large />
                 ))}
               </div>
@@ -760,11 +762,12 @@ type BoardRow = { employeeId: string; name: string; photo?: string; locationId: 
 // mid-word), then zoomed to fit. On a wide board display the zoom stays at 1
 // (full size); on a narrow laptop window everything shrinks together instead
 // of scrolling sideways or squishing letters.
-function FitWidth({ children }: { children: ReactNode }) {
+function FitWidth({ children, fill = false }: { children: ReactNode; fill?: boolean }) {
   const outerRef = useRef<HTMLDivElement>(null);
   const innerRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);
   const [height, setHeight] = useState<number | undefined>(undefined);
+  const [offset, setOffset] = useState(0);
 
   useEffect(() => {
     const outer = outerRef.current;
@@ -776,6 +779,17 @@ function FitWidth({ children }: { children: ReactNode }) {
       // shrink to fit the container width (never enlarge past full size).
       const natural = inner.scrollWidth;
       const available = outer.clientWidth;
+      if (fill) {
+        // TV mode: grow (up to 4×) until the grid fills the box's width or
+        // height, whichever runs out first, and center it across.
+        const naturalHeight = inner.scrollHeight;
+        const byWidth = natural > 0 ? available / natural : 1;
+        const byHeight = naturalHeight > 0 ? outer.clientHeight / naturalHeight : 1;
+        const next = Math.min(4, byWidth, byHeight);
+        setScale(next);
+        setOffset(Math.max(0, (available - natural * next) / 2));
+        return;
+      }
       const next = natural > 0 ? Math.min(1, available / natural) : 1;
       setScale(next);
       // The scaled element still reserves its unscaled height in layout, so
@@ -792,11 +806,11 @@ function FitWidth({ children }: { children: ReactNode }) {
       observer.disconnect();
       cancelAnimationFrame(raf);
     };
-  }, [children]);
+  }, [children, fill]);
 
   return (
-    <div ref={outerRef} className="w-full overflow-hidden" style={{ height }}>
-      <div ref={innerRef} className="w-max" style={{ transformOrigin: "top left", transform: `scale(${scale})` }}>
+    <div ref={outerRef} className={fill ? "h-full w-full overflow-hidden" : "w-full overflow-hidden"} style={fill ? undefined : { height }}>
+      <div ref={innerRef} className="w-max" style={{ transformOrigin: "top left", transform: `translateX(${offset}px) scale(${scale})` }}>
         {children}
       </div>
     </div>
@@ -817,7 +831,11 @@ function YardColumn({ yard, menu, large = false }: { yard: { id: string; name: s
       columnMap.set(pallet.id, column);
     }
   }
-  const columns = Array.from(columnMap.values()).sort((a, b) => b.total - a.total);
+  // The expanded (TV) view leaves out pallet types nobody made in this
+  // period: a column of dots only takes room from the numbers that matter.
+  const columns = Array.from(columnMap.values())
+    .filter((column) => !large || column.total !== 0)
+    .sort((a, b) => b.total - a.total);
   const producedTotal = columns.reduce((sum, column) => sum + column.total, 0);
 
   // Two sizes: the compact board tile, and a big, easy-to-read version used
@@ -830,7 +848,7 @@ function YardColumn({ yard, menu, large = false }: { yard: { id: string; name: s
     : { card: "p-3", head: "pb-1.5 text-[10px]", nameW: "w-[74px]", name: "py-1 pr-1 text-xs", num: "px-0.5 py-1 text-xs", rowTotal: "py-1 pl-1 text-sm", yardName: "text-xl", yardTotal: "text-2xl", palletsLbl: "text-xs", footLabel: "pt-1.5 pr-1 text-[10px]", footNum: "px-0.5 pt-1.5 text-xs", footTotal: "pt-1.5 pl-1 text-sm" };
 
   return (
-    <div className={`flex min-h-0 flex-col rounded-2xl border border-white/10 bg-white/[0.03] ${s.card}`}>
+    <div className={`flex min-h-0 flex-col rounded-2xl border border-white/10 bg-white/[0.03] ${s.card} ${large ? "flex-1" : ""}`}>
       <div className="mb-2 flex items-end justify-between gap-2 border-b border-white/10 pb-2">
         <span className={`font-black leading-tight ${s.yardName}`}>{yard.name}</span>
         <div className="flex shrink-0 items-baseline gap-1.5">
@@ -841,7 +859,7 @@ function YardColumn({ yard, menu, large = false }: { yard: { id: string; name: s
       {yard.rows.length === 0 || columns.length === 0 ? (
         <p className="pt-8 text-center text-lg font-semibold text-white/30">{t("No production yet")}</p>
       ) : (
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className={`min-h-0 flex-1 ${large ? "overflow-hidden" : "overflow-y-auto"}`}>
           <MatrixTable large={large} s={s} columns={columns} rows={yard.rows} producedTotal={producedTotal} t={t} />
         </div>
       )}
@@ -931,7 +949,7 @@ function MatrixTable({
     </table>
   );
 
-  return <FitWidth>{table}</FitWidth>;
+  return <FitWidth fill={large}>{table}</FitWidth>;
 }
 
 function Podium({ rows }: { rows: BoardRow[] }) {
