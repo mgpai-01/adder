@@ -553,13 +553,19 @@ function LiveBoardScreen() {
             {repairerRows.length === 0 ? (
               <EmptyBoardMessage />
             ) : boardStyle === "board" ? (
-              <div
-                className="grid min-h-0 flex-1 gap-4 overflow-hidden"
-                style={{ gridTemplateColumns: `repeat(${Math.max(yardColumns.length, 1)}, minmax(0, 1fr))` }}
-              >
-                {/* One yard picked: it gets the big layout and fills the card. */}
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+                {/* One yard picked: it gets the big layout and fills the card.
+                    Several: they stack full width, one band each, with the
+                    yard's name and total on the left, so each grid has the
+                    whole width to grow into instead of a narrow column. */}
                 {yardColumns.map((yard) => (
-                  <YardColumn key={yard.id} yard={yard} menu={yardPalletMenu(yard.id, palletTypeList)} large={yardColumns.length === 1} />
+                  <YardColumn
+                    key={yard.id}
+                    yard={yard}
+                    menu={yardPalletMenu(yard.id, palletTypeList)}
+                    large={yardColumns.length === 1}
+                    stacked={yardColumns.length > 1}
+                  />
                 ))}
               </div>
             ) : (
@@ -831,7 +837,7 @@ function FitWidth({ children, fill = false }: { children: ReactNode; fill?: bool
   );
 }
 
-function YardColumn({ yard, menu, large = false }: { yard: { id: string; name: string; total: number; rows: BoardRow[] }; menu: { id: string; name: string; label: string }[]; large?: boolean }) {
+function YardColumn({ yard, menu, large = false, stacked = false }: { yard: { id: string; name: string; total: number; rows: BoardRow[] }; menu: { id: string; name: string; label: string }[]; large?: boolean; stacked?: boolean }) {
   const { t } = useT();
   // Columns are this yard's full pallet menu (so every product shows, even ones
   // nobody made yet), then produced quantities are folded in. Any produced
@@ -860,7 +866,28 @@ function YardColumn({ yard, menu, large = false }: { yard: { id: string; name: s
   // onto as many lines as they need.
   const s = large
     ? { card: "p-6", head: "pb-3 text-base", nameW: "", name: "whitespace-nowrap py-3 pr-6 text-xl", num: "px-3 py-3 text-2xl", rowTotal: "py-3 pl-3 text-2xl", yardName: "text-4xl", yardTotal: "text-5xl", palletsLbl: "text-base", footLabel: "pt-3 pr-3 text-base", footNum: "px-3 pt-3 text-2xl", footTotal: "pt-3 pl-3 text-2xl" }
-    : { card: "p-3", head: "pb-1.5 text-[10px]", nameW: "w-[74px]", name: "py-1 pr-1 text-xs", num: "px-0.5 py-1 text-xs", rowTotal: "py-1 pl-1 text-sm", yardName: "text-xl", yardTotal: "text-2xl", palletsLbl: "text-xs", footLabel: "pt-1.5 pr-1 text-[10px]", footNum: "px-0.5 pt-1.5 text-xs", footTotal: "pt-1.5 pl-1 text-sm" };
+    : { card: "p-3", head: "pb-1.5 text-[10px]", nameW: "", name: "whitespace-nowrap py-1 pr-3 text-xs", num: "px-0.5 py-1 text-xs", rowTotal: "py-1 pl-1 text-sm", yardName: "text-xl", yardTotal: "text-2xl", palletsLbl: "text-xs", footLabel: "pt-1.5 pr-1 text-[10px]", footNum: "px-0.5 pt-1.5 text-xs", footTotal: "pt-1.5 pl-1 text-sm" };
+
+  if (stacked) {
+    return (
+      <div className="flex min-h-0 flex-1 gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+        <div className="flex w-[150px] shrink-0 flex-col justify-center border-r border-white/10 pr-4">
+          <span className="text-2xl font-black leading-tight">{yard.name}</span>
+          <span className="mt-1 text-4xl font-black leading-none tabular-nums text-[#aef2bc]">{wholeNumber(yard.total)}</span>
+          <span className="mt-1 text-xs font-bold uppercase tracking-wide text-white/35">{t("pallets")}</span>
+        </div>
+        <div className="flex min-h-0 min-w-0 flex-1 items-center">
+          {yard.rows.length === 0 || columns.length === 0 ? (
+            <p className="w-full text-center text-lg font-semibold text-white/30">{t("No production yet")}</p>
+          ) : (
+            <div className="h-full w-full overflow-hidden">
+              <MatrixTable large={false} s={s} columns={columns} rows={yard.rows} producedTotal={producedTotal} t={t} />
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className={`flex min-h-0 flex-col rounded-2xl border border-white/10 bg-white/[0.03] ${s.card} ${large ? "flex-1" : ""}`}>
@@ -943,7 +970,7 @@ function MatrixTable({
           const rowTotal = (row.pallets ?? []).reduce((sum, pallet) => sum + pallet.quantity, 0) - (row.rejects ?? 0);
           return (
             <tr key={row.employeeId} className="border-t border-white/5">
-              <td className={`${s.nameW} ${large ? "" : "whitespace-normal"} text-left font-bold leading-tight ${s.name}`}>{row.name}</td>
+              <td className={`${s.nameW} text-left font-bold leading-tight ${s.name}`}>{row.name}</td>
               {columns.map((column) => {
                 const quantity = lookup.get(column.id) ?? 0;
                 return (
