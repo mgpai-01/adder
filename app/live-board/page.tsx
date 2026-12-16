@@ -852,7 +852,7 @@ function YardColumn({ yard, menu, large = false }: { yard: { id: string; name: s
   // to fit the window — no sideways scrolling — while long header names wrap
   // onto as many lines as they need.
   const s = large
-    ? { card: "p-6", head: "pb-3 text-base", nameW: "w-[200px]", name: "py-3 pr-3 text-xl", num: "px-3 py-3 text-2xl", rowTotal: "py-3 pl-3 text-2xl", yardName: "text-4xl", yardTotal: "text-5xl", palletsLbl: "text-base", footLabel: "pt-3 pr-3 text-base", footNum: "px-3 pt-3 text-2xl", footTotal: "pt-3 pl-3 text-2xl" }
+    ? { card: "p-6", head: "pb-3 text-base", nameW: "", name: "whitespace-nowrap py-3 pr-6 text-xl", num: "px-3 py-3 text-2xl", rowTotal: "py-3 pl-3 text-2xl", yardName: "text-4xl", yardTotal: "text-5xl", palletsLbl: "text-base", footLabel: "pt-3 pr-3 text-base", footNum: "px-3 pt-3 text-2xl", footTotal: "pt-3 pl-3 text-2xl" }
     : { card: "p-3", head: "pb-1.5 text-[10px]", nameW: "w-[74px]", name: "py-1 pr-1 text-xs", num: "px-0.5 py-1 text-xs", rowTotal: "py-1 pl-1 text-sm", yardName: "text-xl", yardTotal: "text-2xl", palletsLbl: "text-xs", footLabel: "pt-1.5 pr-1 text-[10px]", footNum: "px-0.5 pt-1.5 text-xs", footTotal: "pt-1.5 pl-1 text-sm" };
 
   return (
@@ -931,7 +931,7 @@ function MatrixTable({
           const rowTotal = (row.pallets ?? []).reduce((sum, pallet) => sum + pallet.quantity, 0);
           return (
             <tr key={row.employeeId} className="border-t border-white/5">
-              <td className={`${s.nameW} whitespace-normal text-left font-bold leading-tight ${s.name}`}>{row.name}</td>
+              <td className={`${s.nameW} ${large ? "" : "whitespace-normal"} text-left font-bold leading-tight ${s.name}`}>{row.name}</td>
               {columns.map((column) => {
                 const quantity = lookup.get(column.id) ?? 0;
                 return (
