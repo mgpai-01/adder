@@ -550,8 +550,9 @@ function LiveBoardScreen() {
                 className="grid min-h-0 flex-1 gap-4 overflow-hidden"
                 style={{ gridTemplateColumns: `repeat(${Math.max(yardColumns.length, 1)}, minmax(0, 1fr))` }}
               >
+                {/* One yard picked: it gets the big layout and fills the card. */}
                 {yardColumns.map((yard) => (
-                  <YardColumn key={yard.id} yard={yard} menu={yardPalletMenu(yard.id, palletTypeList)} />
+                  <YardColumn key={yard.id} yard={yard} menu={yardPalletMenu(yard.id, palletTypeList)} large={yardColumns.length === 1} />
                 ))}
               </div>
             ) : (
@@ -785,9 +786,12 @@ function FitWidth({ children, fill = false }: { children: ReactNode; fill?: bool
         const naturalHeight = inner.scrollHeight;
         const byWidth = natural > 0 ? available / natural : 1;
         const byHeight = naturalHeight > 0 ? outer.clientHeight / naturalHeight : 1;
-        const next = Math.min(4, byWidth, byHeight);
+        // Grow to fill, but never shrink below fitting the width: a yard
+        // with a long crew list scrolls instead of turning unreadable.
+        const next = Math.max(Math.min(4, byWidth, byHeight), Math.min(1, byWidth));
         setScale(next);
         setOffset(Math.max(0, (available - natural * next) / 2));
+        setHeight(naturalHeight * next);
         return;
       }
       const next = natural > 0 ? Math.min(1, available / natural) : 1;
@@ -809,9 +813,12 @@ function FitWidth({ children, fill = false }: { children: ReactNode; fill?: bool
   }, [children, fill]);
 
   return (
-    <div ref={outerRef} className={fill ? "h-full w-full overflow-hidden" : "w-full overflow-hidden"} style={fill ? undefined : { height }}>
-      <div ref={innerRef} className="w-max" style={{ transformOrigin: "top left", transform: `translateX(${offset}px) scale(${scale})` }}>
-        {children}
+    <div ref={outerRef} className={fill ? "h-full w-full overflow-y-auto overflow-x-hidden" : "w-full overflow-hidden"} style={fill ? undefined : { height }}>
+      {/* In fill mode this holds the scaled height, so a too-tall grid scrolls. */}
+      <div style={fill ? { height, overflow: "hidden" } : undefined}>
+        <div ref={innerRef} className="w-max" style={{ transformOrigin: "top left", transform: `translateX(${offset}px) scale(${scale})` }}>
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -860,7 +867,7 @@ function YardColumn({ yard, menu, large = false }: { yard: { id: string; name: s
       {yard.rows.length === 0 || columns.length === 0 ? (
         <p className="pt-8 text-center text-lg font-semibold text-white/30">{t("No production yet")}</p>
       ) : (
-        <div className={`min-h-0 flex-1 ${large ? "overflow-hidden" : "overflow-y-auto"}`}>
+        <div className="min-h-0 flex-1 overflow-hidden">
           <MatrixTable large={large} s={s} columns={columns} rows={yard.rows} producedTotal={producedTotal} t={t} />
         </div>
       )}
@@ -950,7 +957,7 @@ function MatrixTable({
     </table>
   );
 
-  return <FitWidth fill={large}>{table}</FitWidth>;
+  return <FitWidth fill>{table}</FitWidth>;
 }
 
 function Podium({ rows }: { rows: BoardRow[] }) {
