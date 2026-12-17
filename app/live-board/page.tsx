@@ -17,7 +17,7 @@ const refreshInterval = 60_000;
 const ROTATE_MS = 30_000;
 // How long the rotating board takes to fade out, and then back in with the
 // next view, so the switch is a soft cross-fade instead of a hard cut.
-const ROTATE_FADE_MS = 500;
+const ROTATE_FADE_MS = 600;
 
 function addDays(dateValue: string, days: number) {
   const date = new Date(`${dateValue}T12:00:00`);
@@ -197,7 +197,13 @@ function LiveBoardScreen() {
       swap = window.setTimeout(() => {
         setRotatePhase((phase) => (phase === "week" ? "day" : phase === "day" && rotateLeaders ? "leaders" : "week"));
         setPhaseStartedAt(Date.now());
-        setRotateFading(false);
+        // Let the new view finish laying out and sizing itself (FitWidth
+        // measures after render) while it's still hidden, so it fades in
+        // already in place instead of jumping mid-fade. A slow TV browser
+        // can need a few frames for that.
+        swap = window.setTimeout(() => {
+          window.requestAnimationFrame(() => window.requestAnimationFrame(() => setRotateFading(false)));
+        }, 150);
       }, ROTATE_FADE_MS);
     }, ROTATE_MS);
     return () => {
@@ -206,12 +212,13 @@ function LiveBoardScreen() {
       setRotateFading(false);
     };
   }, [rotate, rotateLeaders]);
-  // Opacity and a small lift only (no blur) so it stays smooth on a TV.
+  // Opacity only — the cheapest thing a TV's browser can animate. The layer
+  // stays promoted the whole time the board rotates, so the fade doesn't
+  // have to re-draw the whole board on its first frame.
   const rotateFadeStyle = {
-    transition: `opacity ${ROTATE_FADE_MS}ms ease, transform ${ROTATE_FADE_MS}ms ease`,
+    transition: `opacity ${ROTATE_FADE_MS}ms ease-in-out`,
     opacity: rotateFading ? 0 : 1,
-    transform: rotateFading ? "translateY(12px) scale(0.985)" : "none",
-    willChange: rotate ? "opacity, transform" : undefined
+    willChange: rotate ? "opacity" : undefined
   } as const;
   // Picking any other period turns the rotation off.
   function choosePeriod(mode: PeriodMode) {
@@ -594,14 +601,14 @@ function LiveBoardScreen() {
   return (
     <LanguageProvider value={{ language, setLanguage: changeLanguage, t }}>
     <main
-      className={`fixed inset-0 flex items-center justify-center overflow-hidden text-white ${cursorHidden ? "cursor-none" : ""}`}
+      className={`fixed inset-0 flex items-center justify-center overflow-hidden text-white ${cursorHidden ? "cursor-none" : ""} ${rotate ? "board-tv" : ""}`}
       style={{
         fontFamily: "ui-sans-serif, system-ui, -apple-system, 'SF Pro Display', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif",
         background:
           "radial-gradient(rgba(255,255,255,0.045) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(180deg, #0b1512 0%, #060d0a 100%)"
       }}
     >
-      <div className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div className="board-aurora pointer-events-none absolute inset-0 overflow-hidden">
         <span className="absolute -left-40 -top-32 h-[42rem] w-[42rem] rounded-full bg-[#2a6b40]/30 blur-[130px] [animation:aurora-a_20s_ease-in-out_infinite]" />
         <span className="absolute -bottom-40 -right-40 h-[40rem] w-[40rem] rounded-full bg-[#92d6a1]/18 blur-[130px] [animation:aurora-b_24s_ease-in-out_infinite]" />
         <span className="absolute bottom-0 left-1/3 h-[30rem] w-[30rem] rounded-full bg-[#3f8a55]/15 blur-[120px] [animation:aurora-c_28s_ease-in-out_infinite]" />
@@ -1240,7 +1247,7 @@ function PodiumCard({ row, rank }: { row: BoardRow; rank: number }) {
   return (
     <div
       style={isFirst ? { animation: "board-glow 3.4s ease-in-out infinite" } : undefined}
-      className={`relative flex flex-col items-center rounded-3xl border text-center backdrop-blur-xl ${
+      className={`board-glow-card relative flex flex-col items-center rounded-3xl border text-center backdrop-blur-xl ${
         isFirst
           ? "border-[#92d6a1]/50 bg-gradient-to-b from-[#92d6a1]/[0.16] to-white/[0.02] px-6 pb-8 pt-9"
           : "border-white/10 bg-white/[0.05] px-5 pb-6 pt-8"
