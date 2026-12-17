@@ -1,5 +1,6 @@
 "use client";
 
+import { GRADE_ORDER, gradeColor, gradeGroupLabel } from "@/lib/gradeTotals";
 import { Crown, Expand, LogIn, Maximize2, MapPin, RefreshCw, Repeat, Target, Trophy, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -406,8 +407,12 @@ function LiveBoardScreen() {
         }
         const quantity = Number(line.quantity || 0);
         if (!quantity) continue;
-        const key = pallet?.id ?? line.palletTypeId;
-        const existing = row.palletMap.get(key) ?? { id: key, name: palletName(line.palletTypeId, palletTypeList), label: palletLabel(line.palletTypeId, palletTypeList), quantity: 0 };
+        // Columns add up the same way as the Production Grid's "This week's
+        // totals": every #1 together, every #2, Regular and Block; cut and
+        // custom types keep their own name.
+        const group = gradeGroupLabel(palletName(line.palletTypeId, palletTypeList));
+        const key = `grade:${group.toLowerCase().replace(/\s+/g, " ")}`;
+        const existing = row.palletMap.get(key) ?? { id: key, name: group, label: group, quantity: 0 };
         existing.quantity += quantity;
         row.palletMap.set(key, existing);
       }
@@ -1011,7 +1016,7 @@ function YardColumn({ yard, menu, large = false, stacked = false }: { yard: { id
   // nobody made yet), then produced quantities are folded in. Any produced
   // pallet that isn't in the menu is still added so nothing is lost.
   const columnMap = new Map<string, { id: string; label: string; name: string; total: number }>();
-  for (const item of menu) columnMap.set(item.id, { id: item.id, label: item.label, name: item.name, total: 0 });
+  void menu;
   for (const row of yard.rows) {
     for (const pallet of row.pallets ?? []) {
       const column = columnMap.get(pallet.id) ?? { id: pallet.id, label: pallet.label, name: pallet.name, total: 0 };
@@ -1024,7 +1029,13 @@ function YardColumn({ yard, menu, large = false, stacked = false }: { yard: { id
   // numbers that matter. A type shows up as soon as someone makes one.
   const columns = Array.from(columnMap.values())
     .filter((column) => column.total !== 0)
-    .sort((a, b) => b.total - a.total);
+    .sort((a, b) => {
+      const rank = (label: string) => {
+        const index = GRADE_ORDER.indexOf(label);
+        return index === -1 ? GRADE_ORDER.length : index;
+      };
+      return rank(a.name) - rank(b.name) || b.total - a.total;
+    });
   const producedTotal = columns.reduce((sum, column) => sum + column.total, 0);
 
   // Two sizes: the compact board tile, and a big, easy-to-read version used
@@ -1121,7 +1132,13 @@ function MatrixTable({
                     a word mid-way. */}
                 <div className={`leading-tight ${headCap}`}>
                   {hasCode && <span className="block font-black uppercase tracking-wide text-white/35" style={{ fontSize: "0.72em" }}>{code}</span>}
-                  <span className="block whitespace-normal">{name || code}</span>
+                  <span className="block whitespace-normal">
+                    <span
+                      className="mr-1.5 inline-block rounded-full align-middle"
+                      style={{ width: "0.55em", height: "0.55em", background: gradeColor(name || code) ?? "rgba(255,255,255,0.35)" }}
+                    />
+                    {name || code}
+                  </span>
                 </div>
               </th>
             );

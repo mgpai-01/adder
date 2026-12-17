@@ -26,6 +26,22 @@ const COMMON: Array<[RegExp, string]> = [
 const SPARE = ["#0f9488", "#d9467a", "#5b6ee1", "#9a7b2f", "#4b8f2f", "#c2410c", "#64748b"];
 const REJECT = "#d64545";
 
+// The group a pallet name adds into: "#1", "#2", "Regular", "Block", or its
+// own name (cut, custom types). Used by the live board's columns too.
+export function gradeGroupLabel(name: string): string {
+  const trimmed = name.trim();
+  return COMMON.find(([test]) => test.test(trimmed))?.[1] ?? trimmed;
+}
+
+// The usual groups in a fixed order, so the live board's columns don't jump
+// around; anything else comes after them.
+export const GRADE_ORDER = ["#1", "#2", "Regular", "Block"];
+
+// The color used for a group in the totals panel (undefined for custom types).
+export function gradeColor(label: string): string | undefined {
+  return KNOWN.find(([test]) => test.test(label))?.[1];
+}
+
 export function gradeGroups(rows: GradeRow[]): { groups: GradeGroup[]; good: number } {
   const byKey = new Map<string, Omit<GradeGroup, "color" | "share">>();
   for (const { pallet, weeklyQty, weeklyAmount } of rows) {
