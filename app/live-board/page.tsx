@@ -15,6 +15,9 @@ type PeriodMode = "today" | "date" | "current-week" | "previous-week" | "custom-
 
 const refreshInterval = 60_000;
 const ROTATE_MS = 30_000;
+// How long the rotating board takes to fade out, and then back in with the
+// next view, so the switch is a soft cross-fade instead of a hard cut.
+const ROTATE_FADE_MS = 500;
 
 function addDays(dateValue: string, days: number) {
   const date = new Date(`${dateValue}T12:00:00`);
@@ -180,16 +183,36 @@ function LiveBoardScreen() {
   const [rotateLeaders, setRotateLeaders] = useState(initialFilters.leaders);
   const [rotatePhase, setRotatePhase] = useState<"week" | "day" | "leaders">("week");
   const [phaseStartedAt, setPhaseStartedAt] = useState(() => Date.now());
+  const [rotateFading, setRotateFading] = useState(false);
   useEffect(() => {
     if (!rotate) return;
     setRotatePhase("week");
     setPhaseStartedAt(Date.now());
+    setRotateFading(false);
+    let swap: number | undefined;
     const timer = window.setInterval(() => {
-      setRotatePhase((phase) => (phase === "week" ? "day" : phase === "day" && rotateLeaders ? "leaders" : "week"));
-      setPhaseStartedAt(Date.now());
+      // Fade the current view out, swap to the next one while it's hidden,
+      // then fade the new one in.
+      setRotateFading(true);
+      swap = window.setTimeout(() => {
+        setRotatePhase((phase) => (phase === "week" ? "day" : phase === "day" && rotateLeaders ? "leaders" : "week"));
+        setPhaseStartedAt(Date.now());
+        setRotateFading(false);
+      }, ROTATE_FADE_MS);
     }, ROTATE_MS);
-    return () => window.clearInterval(timer);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(swap);
+      setRotateFading(false);
+    };
   }, [rotate, rotateLeaders]);
+  // Opacity and a small lift only (no blur) so it stays smooth on a TV.
+  const rotateFadeStyle = {
+    transition: `opacity ${ROTATE_FADE_MS}ms ease, transform ${ROTATE_FADE_MS}ms ease`,
+    opacity: rotateFading ? 0 : 1,
+    transform: rotateFading ? "translateY(12px) scale(0.985)" : "none",
+    willChange: rotate ? "opacity, transform" : undefined
+  } as const;
   // Picking any other period turns the rotation off.
   function choosePeriod(mode: PeriodMode) {
     setRotate(false);
@@ -708,7 +731,7 @@ function LiveBoardScreen() {
       )}
 
       <section className="min-h-0 flex-1 overflow-hidden px-10 pb-5 pt-3">
-        <div className="grid h-full gap-6 xl:grid-cols-[1.5fr_0.9fr]">
+        <div className="grid h-full gap-6 xl:grid-cols-[1.5fr_0.9fr]" style={rotateFadeStyle}>
           <GlassCard className="flex min-h-0 flex-col" onClick={(shownStyle === "board" || rotate) && repairerRows.length > 0 ? () => setExpanded("board") : undefined}>
             <SectionLabel icon={<Trophy size={22} />}>{shownStyle === "board" ? t("Yards") : t("Ranking")}</SectionLabel>
             {repairerRows.length === 0 ? (
@@ -782,7 +805,7 @@ function LiveBoardScreen() {
           <div className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-8 py-5">
             <div className="min-w-0">
               <h2 className="flex items-center gap-4 text-3xl font-black">
-                <span>{expanded === "board" ? (shownStyle === "leaderboard" ? t("Leaderboard") : t("Yards")) : expanded === "total" ? t("Company Total") : expanded === "goal" ? t("Today's Goal") : t("Location Totals")}</span>
+                <span style={{ transition: rotateFadeStyle.transition, opacity: rotateFadeStyle.opacity }}>{expanded === "board" ? (shownStyle === "leaderboard" ? t("Leaderboard") : t("Yards")) : expanded === "total" ? t("Company Total") : expanded === "goal" ? t("Today's Goal") : t("Location Totals")}</span>
                 {rotateBadge}
               </h2>
               <p className="mt-1 truncate text-base font-medium text-white/45">{periodLabel} · {selectedLocationLabel} · {selectedShiftLabel}</p>
@@ -797,7 +820,7 @@ function LiveBoardScreen() {
               <X size={28} />
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-auto p-8">
+          <div className="min-h-0 flex-1 overflow-auto p-8" style={rotateFadeStyle}>
             {expanded === "board" && shownStyle === "leaderboard" && (
               <div className="h-full min-h-[480px]">
                 {/* Laid out at a fixed width, then grown to fill the TV. */}
