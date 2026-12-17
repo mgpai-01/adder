@@ -40,7 +40,7 @@ export async function readCloudEmployeesSummary(): Promise<Employee[]> {
     // deactivatedByAdmin rides along for the same reason — a poll-built record
     // missing it let the roster reconcile flip the person back to Active.
     .select(
-      "id, name:data->>name, location_id:data->>locationId, role:data->>role, active:data->>active, shift:data->>shift, deleted_by_admin:data->>deletedByAdmin, deactivated_by_admin:data->>deactivatedByAdmin, admin_edited:data->adminEdited"
+      "id, name:data->>name, location_id:data->>locationId, role:data->>role, active:data->>active, shift:data->>shift, photo_path:data->>photoPath, deleted_by_admin:data->>deletedByAdmin, deactivated_by_admin:data->>deactivatedByAdmin, admin_edited:data->adminEdited"
     );
   if (error || !data) return [];
   return (
@@ -51,6 +51,7 @@ export async function readCloudEmployeesSummary(): Promise<Employee[]> {
       role: string | null;
       active: string | null;
       shift: string | null;
+      photo_path: string | null;
       deleted_by_admin: string | null;
       deactivated_by_admin: string | null;
       admin_edited: string[] | null;
@@ -64,6 +65,7 @@ export async function readCloudEmployeesSummary(): Promise<Employee[]> {
         role: (row.role ?? undefined) as Employee["role"],
         active: row.active !== "false",
         shift: (row.shift ?? "AM") as Employee["shift"],
+        ...(row.photo_path ? { photoPath: row.photo_path } : {}),
         deletedByAdmin: row.deleted_by_admin === "true",
         deactivatedByAdmin: row.deactivated_by_admin === "true",
         // Travels with the summary for the same reason deletedByAdmin does:

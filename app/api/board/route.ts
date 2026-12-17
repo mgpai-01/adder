@@ -4,7 +4,14 @@ import { readLocalEntries } from "@/lib/localEntries";
 import { isCloudRosterConfigured, readCloudEmployeesSummary, withoutDeleted } from "@/lib/cloudEmployees";
 import { readLocalSettings } from "@/lib/localSettings";
 import { getSupabaseServerClient } from "@/lib/supabase";
+import { employees as seedEmployees } from "@/lib/data";
 import type { PalletType } from "@/lib/types";
+
+// Who has a face to show: an uploaded photo (photoPath is set with every
+// upload) or one of the photos shipped with the app.
+const seedNameKey = (name: string) => name.toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
+const seedPhotoIds = new Set(seedEmployees.filter((employee) => employee.photoDataUrl).map((employee) => employee.id));
+const seedPhotoNames = new Set(seedEmployees.filter((employee) => employee.photoDataUrl).map((employee) => seedNameKey(employee.name)));
 
 export const dynamic = "force-dynamic";
 
@@ -41,7 +48,12 @@ export async function GET() {
     // repairers only — not supervisors, admins or the counter).
     active: employee.active,
     role: employee.role,
-    photoDataUrl: employee.photoDataUrl
+    // A small link to the face instead of the photo itself, so the board's
+    // refresh stays light. The version changes when a new photo is uploaded.
+    photoDataUrl:
+      employee.photoPath || seedPhotoIds.has(employee.id) || seedPhotoNames.has(seedNameKey(employee.name))
+        ? `/api/board/photo/${encodeURIComponent(employee.id)}?v=${encodeURIComponent(employee.photoPath || "seed")}`
+        : undefined
   }));
 
   // Pallet types without the rate columns — the board needs the names to label

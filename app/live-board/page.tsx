@@ -1272,11 +1272,14 @@ function GoalTracker({ actual, goal, percent }: { actual: number; goal: number; 
 
 function BoardAvatar({ name, photo, size = 56, ring = false }: { name: string; photo?: string; size?: number; ring?: boolean }) {
   const ringClass = ring ? "ring-4 ring-white/10" : "ring-1 ring-white/15";
-  if (photo) {
+  // A photo that fails to load falls back to the initials circle.
+  const [failed, setFailed] = useState<string | null>(null);
+  if (photo && failed !== photo) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={photo}
+        onError={() => setFailed(photo)}
         alt={name}
         style={{ height: size, width: size }}
         className={`shrink-0 rounded-full object-cover ${ringClass}`}
