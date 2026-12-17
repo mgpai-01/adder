@@ -213,7 +213,7 @@ function LiveBoardScreen() {
   }
   const t = (text: string, vars?: Record<string, string | number>) => translate(language, text, vars);
   const dateLocale = language === "es" ? "es-ES" : "en-US";
-  const [roster, setRoster] = useState<Record<string, { name: string; photo?: string }>>({});
+  const [roster, setRoster] = useState<Record<string, { name: string; photo?: string; locationId?: string; shift?: string; active?: boolean; role?: string }>>({});
   // Real pallet types (admin-configured, from Supabase) so the matrix headers
   // show the actual entry-sheet names instead of raw IDs. Seeded with the
   // built-in defaults until the fetch lands.
@@ -239,7 +239,7 @@ function LiveBoardScreen() {
     const boardResponse = await fetch("/api/board", { cache: "no-store" });
     const board = (await boardResponse.json()) as {
       entries: DailyEntry[];
-      employees?: Array<{ id: string; name: string; photoDataUrl?: string }>;
+      employees?: Array<{ id: string; name: string; photoDataUrl?: string; locationId?: string; shift?: string; active?: boolean; role?: string }>;
       palletTypes?: PalletType[];
       settings: Partial<PayrollSettings>;
     };
@@ -247,9 +247,16 @@ function LiveBoardScreen() {
     const settingsResult = { settings: board.settings as PayrollSettings };
     const employeesResult = { employees: board.employees };
     const palletTypesResult = { palletTypes: board.palletTypes };
-    const rosterMap: Record<string, { name: string; photo?: string }> = {};
+    const rosterMap: Record<string, { name: string; photo?: string; locationId?: string; shift?: string; active?: boolean; role?: string }> = {};
     for (const employee of employeesResult.employees ?? []) {
-      rosterMap[employee.id] = { name: employee.name, photo: employee.photoDataUrl || undefined };
+      rosterMap[employee.id] = {
+        name: employee.name,
+        photo: employee.photoDataUrl || undefined,
+        locationId: employee.locationId,
+        shift: employee.shift,
+        active: employee.active,
+        role: employee.role
+      };
     }
     setRoster(rosterMap);
     // Correct dates from the old UTC-rollover bug on read, so the board's day
@@ -411,6 +418,24 @@ function LiveBoardScreen() {
       .sort((a, b) => b.quantity - a.quantity || a.name.localeCompare(b.name));
   }, [filteredEntries, roster, palletTypeList]);
 
+  // Active repairers in the picked yard/shift who haven't made a pallet in
+  // this period. The leaderboard lists them under everyone else with 0, so
+  // nobody is missing from it.
+  const idleRepairers = useMemo(() => {
+    const ranked = new Set(repairerRows.map((row) => row.employeeId));
+    return Object.entries(roster)
+      .filter(([id, person]) =>
+        !ranked.has(id) &&
+        person.active !== false &&
+        (!person.role || person.role === "employee") &&
+        person.name.trim() !== "" &&
+        (locationFilter === "all" || person.locationId === locationFilter) &&
+        (shiftFilter === "all" || person.shift === shiftFilter)
+      )
+      .map(([id, person]) => ({ employeeId: id, name: person.name, photo: person.photo }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [roster, repairerRows, locationFilter, shiftFilter]);
+
   const locationRows = useMemo(() => {
     const totals = new Map<string, number>();
     for (const entry of filteredEntries) {
@@ -504,8 +529,8 @@ function LiveBoardScreen() {
   const leaderboardView = (
   <div className="flex min-h-0 flex-1 flex-col gap-6">
     <Podium rows={repairerRows.slice(0, 3)} />
-    {repairerRows.length > 3 && (
-      <div className="min-h-0 flex-1 divide-y divide-white/5 overflow-hidden">
+    {(repairerRows.length > 3 || idleRepairers.length > 0) && (
+      <div className="min-h-0 flex-1 divide-y divide-white/5 overflow-y-auto">
         {repairerRows.slice(3).map((row, position) => {
           const pct = Math.round((row.quantity / maxQuantity) * 100);
           return (
@@ -522,6 +547,17 @@ function LiveBoardScreen() {
             </div>
           );
         })}
+        {idleRepairers.map((row) => (
+          <div key={row.employeeId} className="flex items-center gap-5 py-3 opacity-45">
+            <span className="w-8 text-2xl font-bold tabular-nums text-white/30">–</span>
+            <BoardAvatar name={row.name} photo={row.photo} size={44} />
+            <div className="min-w-0 flex-1">
+              <span className="block text-2xl font-bold">{row.name}</span>
+              <div className="mt-1.5 h-1.5 w-full rounded-full bg-white/5" />
+            </div>
+            <span className="text-3xl font-black tabular-nums text-white/60">0</span>
+          </div>
+        ))}
       </div>
     )}
   </div>

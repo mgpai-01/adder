@@ -36,6 +36,11 @@ export async function GET() {
     id: employee.id,
     name: employee.name,
     locationId: employee.locationId,
+    shift: employee.shift,
+    // Lets the leaderboard list who hasn't made pallets yet (active
+    // repairers only — not supervisors, admins or the counter).
+    active: employee.active,
+    role: employee.role,
     photoDataUrl: employee.photoDataUrl
   }));
 
