@@ -162,6 +162,7 @@ export const esDict: Record<string, string> = {
   // Live Yards (admin)
   "Live Yards": "Patios en Vivo",
   "This Week": "Esta Semana",
+  "+ Leaderboard": "+ Clasificación",
   "All Time": "Todo el Tiempo",
   "Custom": "Personalizado",
   "No production yet": "Sin producción aún",

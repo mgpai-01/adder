@@ -116,7 +116,8 @@ function readUrlFilters() {
       week: getWeekKey(getToday()),
       rangeStart: getToday(),
       rangeEnd: getToday(),
-      rotate: false
+      rotate: false,
+      leaders: false
     };
   }
 
@@ -133,6 +134,7 @@ function readUrlFilters() {
 
   return {
     rotate: rotateParam,
+    leaders: params.get("leaders") === "1",
     location: matchedLocation?.id ?? "all",
     shift: shifts.includes(shiftParam as Shift) ? shiftParam : "all",
     period:
@@ -173,18 +175,20 @@ function LiveBoardScreen() {
   // totals and the last work day's, for the TV. Kept in the link (?rotate=1)
   // so a reloaded TV comes back still rotating.
   const [rotate, setRotate] = useState(initialFilters.rotate);
-  const [rotatePhase, setRotatePhase] = useState<"week" | "day">("week");
+  // Optional third step: the week's leaderboard (?leaders=1).
+  const [rotateLeaders, setRotateLeaders] = useState(initialFilters.leaders);
+  const [rotatePhase, setRotatePhase] = useState<"week" | "day" | "leaders">("week");
   const [phaseStartedAt, setPhaseStartedAt] = useState(() => Date.now());
   useEffect(() => {
     if (!rotate) return;
     setRotatePhase("week");
     setPhaseStartedAt(Date.now());
     const timer = window.setInterval(() => {
-      setRotatePhase((phase) => (phase === "week" ? "day" : "week"));
+      setRotatePhase((phase) => (phase === "week" ? "day" : phase === "day" && rotateLeaders ? "leaders" : "week"));
       setPhaseStartedAt(Date.now());
     }, ROTATE_MS);
     return () => window.clearInterval(timer);
-  }, [rotate]);
+  }, [rotate, rotateLeaders]);
   // Picking any other period turns the rotation off.
   function choosePeriod(mode: PeriodMode) {
     setRotate(false);
@@ -310,6 +314,7 @@ function LiveBoardScreen() {
     if (locationFilter !== "all") params.set("location", getLocationName(locationFilter));
     if (shiftFilter !== "all") params.set("shift", shiftFilter);
     if (rotate) params.set("rotate", "1");
+    if (rotate && rotateLeaders) params.set("leaders", "1");
     if (periodMode !== "today") params.set("period", periodMode);
     if (periodMode === "date") params.set("date", selectedDate);
     if (periodMode === "custom-week") params.set("week", selectedWeek);
@@ -319,7 +324,7 @@ function LiveBoardScreen() {
     }
     const query = params.toString();
     window.history.replaceState(null, "", query ? `/live-board?${query}` : "/live-board");
-  }, [locationFilter, periodMode, selectedDate, selectedWeek, rangeStart, rangeEnd, shiftFilter, rotate]);
+  }, [locationFilter, periodMode, selectedDate, selectedWeek, rangeStart, rangeEnd, shiftFilter, rotate, rotateLeaders]);
 
   // The last work day before today: the latest earlier date anyone in the
   // shown yard and shift has production on (so on a Monday it's Saturday),
@@ -336,7 +341,10 @@ function LiveBoardScreen() {
     return latest || addDays(today, -1);
   }, [entries, locationFilter, shiftFilter]);
   // What's on screen right now: the chosen period, or the rotation's turn.
-  const activePeriod: PeriodMode = rotate ? (rotatePhase === "week" ? "current-week" : "date") : periodMode;
+  const activePeriod: PeriodMode = rotate ? (rotatePhase === "day" ? "date" : "current-week") : periodMode;
+  // While rotating, the leaderboard step shows the ranking and the other
+  // steps show the yard board; otherwise the Board / Leaderboard tabs decide.
+  const shownStyle: "board" | "leaderboard" = rotate ? (rotatePhase === "leaders" ? "leaderboard" : "board") : boardStyle;
   const activeDate = rotate ? lastWorkDay : selectedDate;
 
   const filteredEntries = useMemo(() => {
@@ -454,11 +462,13 @@ function LiveBoardScreen() {
     <RotateBadge
       key={`${rotatePhase}-${phaseStartedAt}`}
       label={
-        rotatePhase === "week"
+        rotatePhase === "leaders"
+          ? `${t("Leaderboard")} · ${t("This Week")}`
+          : rotatePhase === "week"
           ? t("This Week")
           : `${lastWorkDay === addDays(getToday(), -1) ? t("Yesterday") : t("Last work day")} · ${new Intl.DateTimeFormat(dateLocale, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${lastWorkDay}T12:00:00`))}`
       }
-      day={rotatePhase === "day"}
+      tone={rotatePhase}
     />
   ) : null;
 
@@ -489,6 +499,33 @@ function LiveBoardScreen() {
               : { mode: "day", start: boardToday, end: boardToday };
   const presetButton = (mode: PeriodMode) =>
     `${control} px-4 ${!rotate && periodMode === mode ? "!border-white/40 !bg-white/15 text-white" : ""}`;
+
+  // The podium and ranked list, shared by the left card and the enlarged view.
+  const leaderboardView = (
+  <div className="flex min-h-0 flex-1 flex-col gap-6">
+    <Podium rows={repairerRows.slice(0, 3)} />
+    {repairerRows.length > 3 && (
+      <div className="min-h-0 flex-1 divide-y divide-white/5 overflow-hidden">
+        {repairerRows.slice(3).map((row, position) => {
+          const pct = Math.round((row.quantity / maxQuantity) * 100);
+          return (
+            <div key={row.employeeId} className="flex items-center gap-5 py-3">
+              <span className="w-8 text-2xl font-bold tabular-nums text-white/30">{position + 4}</span>
+              <BoardAvatar name={row.name} photo={row.photo} size={44} />
+              <div className="min-w-0 flex-1">
+                <span className="block truncate text-2xl font-bold">{row.name}</span>
+                <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/5">
+                  <div className="h-full rounded-full bg-gradient-to-r from-[#2a6b40] to-[#92d6a1] transition-all duration-700" style={{ width: `${pct}%` }} />
+                </div>
+              </div>
+              <span className="text-3xl font-black tabular-nums">{wholeNumber(row.quantity)}</span>
+            </div>
+          );
+        })}
+      </div>
+    )}
+  </div>
+  );
 
   return (
     <LanguageProvider value={{ language, setLanguage: changeLanguage, t }}>
@@ -595,6 +632,19 @@ function LiveBoardScreen() {
             <Repeat size={18} />
             {t("Week ⇄ Yesterday")}
           </button>
+          {/* Adds the week's leaderboard as a third step of the rotation. */}
+          <button
+            type="button"
+            className={`${control} flex items-center gap-2 px-4 ${rotate && rotateLeaders ? "!border-[#c3cbff]/60 !bg-[#5b6ee1]/40 text-white" : ""}`}
+            onClick={() => {
+              const next = !(rotate && rotateLeaders);
+              setRotateLeaders(next);
+              if (next) setRotate(true);
+            }}
+          >
+            <Crown size={18} />
+            {t("+ Leaderboard")}
+          </button>
           <CalendarField
             className={`${control} min-w-[12rem]`}
             value={calendarValue}
@@ -618,11 +668,11 @@ function LiveBoardScreen() {
 
       <section className="min-h-0 flex-1 overflow-hidden px-10 pb-5 pt-3">
         <div className="grid h-full gap-6 xl:grid-cols-[1.5fr_0.9fr]">
-          <GlassCard className="flex min-h-0 flex-col" onClick={boardStyle === "board" && repairerRows.length > 0 ? () => setExpanded("board") : undefined}>
-            <SectionLabel icon={<Trophy size={22} />}>{boardStyle === "board" ? t("Yards") : t("Ranking")}</SectionLabel>
+          <GlassCard className="flex min-h-0 flex-col" onClick={(shownStyle === "board" || rotate) && repairerRows.length > 0 ? () => setExpanded("board") : undefined}>
+            <SectionLabel icon={<Trophy size={22} />}>{shownStyle === "board" ? t("Yards") : t("Ranking")}</SectionLabel>
             {repairerRows.length === 0 ? (
               <EmptyBoardMessage />
-            ) : boardStyle === "board" ? (
+            ) : shownStyle === "board" ? (
               <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
                 {/* One yard picked: it gets the big layout and fills the card.
                     Several: they stack full width, one band each, with the
@@ -639,29 +689,7 @@ function LiveBoardScreen() {
                 ))}
               </div>
             ) : (
-              <div className="flex min-h-0 flex-1 flex-col gap-6">
-                <Podium rows={repairerRows.slice(0, 3)} />
-                {repairerRows.length > 3 && (
-                  <div className="min-h-0 flex-1 divide-y divide-white/5 overflow-hidden">
-                    {repairerRows.slice(3).map((row, position) => {
-                      const pct = Math.round((row.quantity / maxQuantity) * 100);
-                      return (
-                        <div key={row.employeeId} className="flex items-center gap-5 py-3">
-                          <span className="w-8 text-2xl font-bold tabular-nums text-white/30">{position + 4}</span>
-                          <BoardAvatar name={row.name} photo={row.photo} size={44} />
-                          <div className="min-w-0 flex-1">
-                            <span className="block truncate text-2xl font-bold">{row.name}</span>
-                            <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-white/5">
-                              <div className="h-full rounded-full bg-gradient-to-r from-[#2a6b40] to-[#92d6a1] transition-all duration-700" style={{ width: `${pct}%` }} />
-                            </div>
-                          </div>
-                          <span className="text-3xl font-black tabular-nums">{wholeNumber(row.quantity)}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
+              leaderboardView
             )}
           </GlassCard>
 
@@ -713,7 +741,7 @@ function LiveBoardScreen() {
           <div className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-8 py-5">
             <div className="min-w-0">
               <h2 className="flex items-center gap-4 text-3xl font-black">
-                <span>{expanded === "board" ? t("Yards") : expanded === "total" ? t("Company Total") : expanded === "goal" ? t("Today's Goal") : t("Location Totals")}</span>
+                <span>{expanded === "board" ? (shownStyle === "leaderboard" ? t("Leaderboard") : t("Yards")) : expanded === "total" ? t("Company Total") : expanded === "goal" ? t("Today's Goal") : t("Location Totals")}</span>
                 {rotateBadge}
               </h2>
               <p className="mt-1 truncate text-base font-medium text-white/45">{periodLabel} · {selectedLocationLabel} · {selectedShiftLabel}</p>
@@ -729,7 +757,15 @@ function LiveBoardScreen() {
             </button>
           </div>
           <div className="min-h-0 flex-1 overflow-auto p-8">
-            {expanded === "board" && (
+            {expanded === "board" && shownStyle === "leaderboard" && (
+              <div className="h-full min-h-[480px]">
+                {/* Laid out at a fixed width, then grown to fill the TV. */}
+                <FitWidth fill>
+                  <div className="flex w-[1100px] flex-col pt-5">{leaderboardView}</div>
+                </FitWidth>
+              </div>
+            )}
+            {expanded === "board" && shownStyle === "board" && (
               <div className="flex h-full min-h-[480px] flex-col gap-6">
                 {/* Only yards with production take TV space; if none has any
                     yet, they all show with their "No production yet". */}
@@ -842,16 +878,22 @@ function YardTab({ active, onClick, children }: { active: boolean; onClick: () =
 // Shows which period the rotating board is on, with a thin bar that fills
 // over the 30 seconds until it switches. Remounted on every switch (key) so
 // the bar starts over.
-function RotateBadge({ label, day }: { label: string; day: boolean }) {
+function RotateBadge({ label, tone }: { label: string; tone: "week" | "day" | "leaders" }) {
+  const day = tone === "day";
+  const leaders = tone === "leaders";
   return (
     <span
       className={`relative inline-flex items-center overflow-hidden rounded-xl px-4 py-1.5 text-xl font-black uppercase tracking-wide ${
-        day ? "bg-[#c98a2b]/25 text-[#ffd58a] ring-1 ring-[#ffd58a]/50" : "bg-[#2a6b40]/40 text-[#aef2bc] ring-1 ring-[#92d6a1]/50"
+        day
+          ? "bg-[#c98a2b]/25 text-[#ffd58a] ring-1 ring-[#ffd58a]/50"
+          : leaders
+            ? "bg-[#5b6ee1]/25 text-[#c3cbff] ring-1 ring-[#c3cbff]/50"
+            : "bg-[#2a6b40]/40 text-[#aef2bc] ring-1 ring-[#92d6a1]/50"
       }`}
     >
       {label}
       <span
-        className={`absolute bottom-0 left-0 h-[3px] ${day ? "bg-[#ffd58a]" : "bg-[#92d6a1]"}`}
+        className={`absolute bottom-0 left-0 h-[3px] ${day ? "bg-[#ffd58a]" : leaders ? "bg-[#c3cbff]" : "bg-[#92d6a1]"}`}
         style={{ animation: `board-rotate-fill ${ROTATE_MS}ms linear forwards` }}
       />
     </span>
@@ -1133,7 +1175,7 @@ function PodiumCard({ row, rank }: { row: BoardRow; rank: number }) {
       </span>
       {isFirst && <Crown size={30} className="mb-1 text-[#aef2bc]" />}
       <BoardAvatar name={row.name} photo={row.photo} size={isFirst ? 104 : 80} ring />
-      <span className={`mt-4 w-full truncate font-bold ${isFirst ? "text-3xl" : "text-2xl"}`}>{row.name}</span>
+      <span className={`mt-4 w-full font-bold leading-tight ${isFirst ? "text-3xl" : "text-2xl"}`}>{row.name}</span>
       <span className={`mt-1 font-black tabular-nums ${isFirst ? "bg-gradient-to-b from-white to-[#aef2bc] bg-clip-text text-7xl text-transparent" : "text-6xl text-[#aef2bc]"}`}>{wholeNumber(row.quantity)}</span>
       <span className="text-sm font-bold uppercase tracking-[0.2em] text-white/35">{t("pallets")}</span>
     </div>
