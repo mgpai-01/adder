@@ -166,6 +166,10 @@ export const esDict: Record<string, string> = {
   "Custom": "Personalizado",
   "No production yet": "Sin producción aún",
   Rejects: "Rechazos",
+  Yesterday: "Ayer",
+  "Last work day": "Último día laboral",
+  "Week ⇄ Yesterday": "Semana ⇄ Ayer",
+  "Switch between this week and yesterday every 30 seconds": "Cambiar entre esta semana y ayer cada 30 segundos",
   "Per-yard production · {period} · {total} pallets": "Producción por patio · {period} · {total} tarimas"
 };
 

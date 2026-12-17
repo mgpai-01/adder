@@ -1,6 +1,6 @@
 "use client";
 
-import { Crown, Expand, LogIn, Maximize2, MapPin, RefreshCw, Target, Trophy, X } from "lucide-react";
+import { Crown, Expand, LogIn, Maximize2, MapPin, RefreshCw, Repeat, Target, Trophy, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { employees, locations, palletTypes, palletTypes as defaultPalletTypeList, payrollSettings, shifts, yardPalletIds, yardRank } from "@/lib/data";
@@ -13,6 +13,7 @@ import CalendarField, { type DateSelection } from "@/components/CalendarField";
 type PeriodMode = "today" | "date" | "current-week" | "previous-week" | "custom-week" | "custom-range";
 
 const refreshInterval = 60_000;
+const ROTATE_MS = 30_000;
 
 function addDays(dateValue: string, days: number) {
   const date = new Date(`${dateValue}T12:00:00`);
@@ -114,7 +115,8 @@ function readUrlFilters() {
       date: getToday(),
       week: getWeekKey(getToday()),
       rangeStart: getToday(),
-      rangeEnd: getToday()
+      rangeEnd: getToday(),
+      rotate: false
     };
   }
 
@@ -127,8 +129,10 @@ function readUrlFilters() {
   const weekParam = params.get("week") ?? getWeekKey(getToday());
   const fromParam = params.get("from") ?? getToday();
   const toParam = params.get("to") ?? getToday();
+  const rotateParam = params.get("rotate") === "1";
 
   return {
+    rotate: rotateParam,
     location: matchedLocation?.id ?? "all",
     shift: shifts.includes(shiftParam as Shift) ? shiftParam : "all",
     period:
@@ -165,6 +169,27 @@ function LiveBoardScreen() {
   const [rangeStart, setRangeStart] = useState(initialFilters.rangeStart);
   const [rangeEnd, setRangeEnd] = useState(initialFilters.rangeEnd);
   const [now, setNow] = useState(new Date());
+  // "Week ⇄ Yesterday": every 30 seconds the board flips between this week's
+  // totals and the last work day's, for the TV. Kept in the link (?rotate=1)
+  // so a reloaded TV comes back still rotating.
+  const [rotate, setRotate] = useState(initialFilters.rotate);
+  const [rotatePhase, setRotatePhase] = useState<"week" | "day">("week");
+  const [phaseStartedAt, setPhaseStartedAt] = useState(() => Date.now());
+  useEffect(() => {
+    if (!rotate) return;
+    setRotatePhase("week");
+    setPhaseStartedAt(Date.now());
+    const timer = window.setInterval(() => {
+      setRotatePhase((phase) => (phase === "week" ? "day" : "week"));
+      setPhaseStartedAt(Date.now());
+    }, ROTATE_MS);
+    return () => window.clearInterval(timer);
+  }, [rotate]);
+  // Picking any other period turns the rotation off.
+  function choosePeriod(mode: PeriodMode) {
+    setRotate(false);
+    setPeriodMode(mode);
+  }
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [cursorHidden, setCursorHidden] = useState(false);
   // The board is shown publicly; default to English with an option to switch to
@@ -284,6 +309,7 @@ function LiveBoardScreen() {
     const params = new URLSearchParams();
     if (locationFilter !== "all") params.set("location", getLocationName(locationFilter));
     if (shiftFilter !== "all") params.set("shift", shiftFilter);
+    if (rotate) params.set("rotate", "1");
     if (periodMode !== "today") params.set("period", periodMode);
     if (periodMode === "date") params.set("date", selectedDate);
     if (periodMode === "custom-week") params.set("week", selectedWeek);
@@ -293,12 +319,32 @@ function LiveBoardScreen() {
     }
     const query = params.toString();
     window.history.replaceState(null, "", query ? `/live-board?${query}` : "/live-board");
-  }, [locationFilter, periodMode, selectedDate, selectedWeek, rangeStart, rangeEnd, shiftFilter]);
+  }, [locationFilter, periodMode, selectedDate, selectedWeek, rangeStart, rangeEnd, shiftFilter, rotate]);
+
+  // The last work day before today: the latest earlier date anyone in the
+  // shown yard and shift has production on (so on a Monday it's Saturday),
+  // or plain yesterday when there's none in the last two weeks.
+  const lastWorkDay = useMemo(() => {
+    const today = getToday();
+    const floor = addDays(today, -14);
+    let latest = "";
+    for (const entry of entries) {
+      if (locationFilter !== "all" && entry.locationId !== locationFilter) continue;
+      if (shiftFilter !== "all" && entry.shift !== shiftFilter) continue;
+      if (entry.date < today && entry.date >= floor && entry.date > latest) latest = entry.date;
+    }
+    return latest || addDays(today, -1);
+  }, [entries, locationFilter, shiftFilter]);
+  // What's on screen right now: the chosen period, or the rotation's turn.
+  const activePeriod: PeriodMode = rotate ? (rotatePhase === "week" ? "current-week" : "date") : periodMode;
+  const activeDate = rotate ? lastWorkDay : selectedDate;
 
   const filteredEntries = useMemo(() => {
     const today = getToday();
     const currentWeek = getWeekKey(today);
     const previousWeek = addDays(currentWeek, -7);
+    const periodMode = activePeriod;
+    const selectedDate = activeDate;
     const weekStart = periodMode === "previous-week" ? previousWeek : periodMode === "custom-week" ? selectedWeek : currentWeek;
     const weekEnd = addDays(weekStart, 6);
     // A custom range can be entered in either order; sort the two ends so the
@@ -314,7 +360,7 @@ function LiveBoardScreen() {
       if (periodMode === "custom-range" && (entry.date < rangeFrom || entry.date > rangeTo)) return false;
       return true;
     });
-  }, [entries, locationFilter, periodMode, selectedDate, selectedWeek, rangeStart, rangeEnd, shiftFilter]);
+  }, [entries, locationFilter, activePeriod, activeDate, selectedWeek, rangeStart, rangeEnd, shiftFilter]);
 
   const repairerRows = useMemo(() => {
     type Acc = { employeeId: string; name: string; photo?: string; locationId: string; shift: Shift; quantity: number; rejects: number; palletMap: Map<string, { id: string; name: string; label: string; quantity: number }> };
@@ -388,7 +434,7 @@ function LiveBoardScreen() {
   const goalPercent = goal > 0 ? Math.min(100, Math.round((companyTotal / goal) * 100)) : 0;
   const selectedLocationLabel = locationFilter === "all" ? t("All Locations") : getLocationName(locationFilter);
   const selectedShiftLabel = shiftFilter === "all" ? t("All Shifts") : t("{shift} Shift", { shift: shiftFilter });
-  const periodLabel =
+  const periodLabel = ((periodMode: PeriodMode, selectedDate: string) =>
     periodMode === "today"
       ? new Intl.DateTimeFormat(dateLocale, { weekday: "long", month: "long", day: "numeric", year: "numeric" }).format(now)
       : periodMode === "date"
@@ -401,7 +447,20 @@ function LiveBoardScreen() {
                 ? fmt.format(new Date(`${from}T12:00:00`))
                 : `${fmt.format(new Date(`${from}T12:00:00`))} – ${fmt.format(new Date(`${to}T12:00:00`))}`;
             })()
-          : `${periodMode === "previous-week" ? t("Previous Week") : t("Week")} ${t("of {goal}", { goal: new Intl.DateTimeFormat(dateLocale, { month: "long", day: "numeric", year: "numeric" }).format(new Date(`${periodMode === "custom-week" ? selectedWeek : getWeekKey(getToday())}T12:00:00`)) })}`;
+          : `${periodMode === "previous-week" ? t("Previous Week") : t("Week")} ${t("of {goal}", { goal: new Intl.DateTimeFormat(dateLocale, { month: "long", day: "numeric", year: "numeric" }).format(new Date(`${periodMode === "custom-week" ? selectedWeek : getWeekKey(getToday())}T12:00:00`)) })}`)(activePeriod, activeDate);
+  // The big "what am I looking at" tag while rotating, e.g. THIS WEEK or
+  // YESTERDAY · WED, DEC 16, with a bar that fills toward the next switch.
+  const rotateBadge = rotate ? (
+    <RotateBadge
+      key={`${rotatePhase}-${phaseStartedAt}`}
+      label={
+        rotatePhase === "week"
+          ? t("This Week")
+          : `${lastWorkDay === addDays(getToday(), -1) ? t("Yesterday") : t("Last work day")} · ${new Intl.DateTimeFormat(dateLocale, { weekday: "short", month: "short", day: "numeric" }).format(new Date(`${lastWorkDay}T12:00:00`))}`
+      }
+      day={rotatePhase === "day"}
+    />
+  ) : null;
 
   async function enterFullscreen() {
     await document.documentElement.requestFullscreen?.();
@@ -429,7 +488,7 @@ function LiveBoardScreen() {
               ? { mode: "range", start: rangeStart, end: rangeEnd }
               : { mode: "day", start: boardToday, end: boardToday };
   const presetButton = (mode: PeriodMode) =>
-    `${control} px-4 ${periodMode === mode ? "!border-white/40 !bg-white/15 text-white" : ""}`;
+    `${control} px-4 ${!rotate && periodMode === mode ? "!border-white/40 !bg-white/15 text-white" : ""}`;
 
   return (
     <LanguageProvider value={{ language, setLanguage: changeLanguage, t }}>
@@ -467,6 +526,7 @@ function LiveBoardScreen() {
               </span>
             </div>
             <p className="mt-1.5 text-lg font-medium text-white/50 2xl:text-xl">{periodLabel} · {clockLabel} · {selectedLocationLabel} · {selectedShiftLabel}</p>
+            {rotateBadge && <div className="mt-2">{rotateBadge}</div>}
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -523,13 +583,23 @@ function LiveBoardScreen() {
             <option className="text-steel-900" value="all">{t("All Shifts")}</option>
             {shifts.map((shift) => <option className="text-steel-900" key={shift} value={shift}>{shift}</option>)}
           </select>
-          <button type="button" className={presetButton("today")} onClick={() => setPeriodMode("today")}>{t("Today")}</button>
-          <button type="button" className={presetButton("current-week")} onClick={() => setPeriodMode("current-week")}>{t("Current Week")}</button>
-          <button type="button" className={presetButton("previous-week")} onClick={() => setPeriodMode("previous-week")}>{t("Previous Week")}</button>
+          <button type="button" className={presetButton("today")} onClick={() => choosePeriod("today")}>{t("Today")}</button>
+          <button type="button" className={presetButton("current-week")} onClick={() => choosePeriod("current-week")}>{t("Current Week")}</button>
+          <button type="button" className={presetButton("previous-week")} onClick={() => choosePeriod("previous-week")}>{t("Previous Week")}</button>
+          <button
+            type="button"
+            title={t("Switch between this week and yesterday every 30 seconds")}
+            className={`${control} flex items-center gap-2 px-4 ${rotate ? "!border-[#92d6a1]/60 !bg-[#2a6b40]/50 text-white" : ""}`}
+            onClick={() => setRotate((on) => !on)}
+          >
+            <Repeat size={18} />
+            {t("Week ⇄ Yesterday")}
+          </button>
           <CalendarField
             className={`${control} min-w-[12rem]`}
             value={calendarValue}
             onChange={(selection) => {
+              setRotate(false);
               if (selection.mode === "day") {
                 setSelectedDate(selection.start);
                 setPeriodMode("date");
@@ -642,8 +712,9 @@ function LiveBoardScreen() {
         <div className="fixed inset-0 z-50 flex flex-col bg-[#0b1512]" role="dialog" aria-modal="true">
           <div className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-8 py-5">
             <div className="min-w-0">
-              <h2 className="text-3xl font-black">
-                {expanded === "board" ? t("Yards") : expanded === "total" ? t("Company Total") : expanded === "goal" ? t("Today's Goal") : t("Location Totals")}
+              <h2 className="flex items-center gap-4 text-3xl font-black">
+                <span>{expanded === "board" ? t("Yards") : expanded === "total" ? t("Company Total") : expanded === "goal" ? t("Today's Goal") : t("Location Totals")}</span>
+                {rotateBadge}
               </h2>
               <p className="mt-1 truncate text-base font-medium text-white/45">{periodLabel} · {selectedLocationLabel} · {selectedShiftLabel}</p>
             </div>
@@ -765,6 +836,25 @@ function YardTab({ active, onClick, children }: { active: boolean; onClick: () =
     >
       {children}
     </button>
+  );
+}
+
+// Shows which period the rotating board is on, with a thin bar that fills
+// over the 30 seconds until it switches. Remounted on every switch (key) so
+// the bar starts over.
+function RotateBadge({ label, day }: { label: string; day: boolean }) {
+  return (
+    <span
+      className={`relative inline-flex items-center overflow-hidden rounded-xl px-4 py-1.5 text-xl font-black uppercase tracking-wide ${
+        day ? "bg-[#c98a2b]/25 text-[#ffd58a] ring-1 ring-[#ffd58a]/50" : "bg-[#2a6b40]/40 text-[#aef2bc] ring-1 ring-[#92d6a1]/50"
+      }`}
+    >
+      {label}
+      <span
+        className={`absolute bottom-0 left-0 h-[3px] ${day ? "bg-[#ffd58a]" : "bg-[#92d6a1]"}`}
+        style={{ animation: `board-rotate-fill ${ROTATE_MS}ms linear forwards` }}
+      />
+    </span>
   );
 }
 
