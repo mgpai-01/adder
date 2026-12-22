@@ -74,9 +74,19 @@ function classify(name: string, kind: FleetKind): FleetKind {
   return kind;
 }
 
+// A trailer's size label from its Samsara name. 53, 48 and 45 ft trailers
+// show their length ("53 ft"). Anything else says whether it's a box or a
+// flatbed, so a flatbed never lands in the Boxes group: "BOX" in the name
+// means a box ("Box", "27 ft box"); MGP names flatbeds "TR" and never says
+// box, so the rest are flatbeds ("Flatbed", "54 ft flatbed").
+// Lengths are written many ways in Samsara: "53 foot", "53 footer",
+// "(53Feet)", "53'", "53’" (curly quote) and "53!!".
 function trailerSize(name: string): string {
-  const match = /(\d{2})\s*(?:'|ft\b|foot|feet)/i.exec(name);
-  return match ? `${match[1]} ft` : "";
+  const match = /(\d{2})\s*(?:['’‘`´]|ft\b|foot|feet|!)/i.exec(name);
+  const feet = match ? Number(match[1]) : 0;
+  if (feet === 53 || feet === 48 || feet === 45) return `${feet} ft`;
+  const kind = /\bbox/i.test(name) ? "box" : "flatbed";
+  return feet ? `${feet} ft ${kind}` : kind === "box" ? "Box" : "Flatbed";
 }
 
 export function isSamsaraConfigured(): boolean {

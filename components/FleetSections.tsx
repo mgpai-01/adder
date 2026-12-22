@@ -541,7 +541,7 @@ function Section({
 
   const trucks = units.filter((item) => item.kind === "truck");
   const trailers = units.filter((item) => item.kind === "trailer");
-  // Same groups as the Yard board: Boxes, 53 ft, 48 ft, 45 ft.
+  // Same groups as the Yard board: Boxes, 53 ft, 48 ft, 45 ft, Flatbeds.
   const groups = TRAILER_GROUPS.filter((group) => trailers.some((item) => trailerGroup(item.size) === group));
 
   // Trucks first, then trailers, each by unit number (moving first if asked).

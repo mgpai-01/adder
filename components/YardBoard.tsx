@@ -102,7 +102,7 @@ export default function YardBoard({
         const trucks = units.filter((item) => item.kind === "truck").sort(byLabel);
         const trailers = units.filter((item) => item.kind === "trailer");
         const others = units.filter((item) => item.kind !== "truck" && item.kind !== "trailer").sort(byLabel);
-        // Trailers in the fixed groups: Boxes, 53 ft, 48 ft, 45 ft.
+        // Trailers in the fixed groups: Boxes, 53 ft, 48 ft, 45 ft, Flatbeds.
         const groups = TRAILER_GROUPS.filter((group) => trailers.some((item) => trailerGroup(item.size) === group));
         const accent = yard ? YARD_COLOR : OTHER_COLOR;
         return (

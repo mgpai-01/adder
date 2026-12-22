@@ -1,12 +1,16 @@
 // The only groups trailers are sorted into, top to bottom after Trucks:
-// Boxes, 53 ft, 48 ft, 45 ft. A trailer that isn't 53, 48 or 45 ft (another
-// length, or no length in its name) counts as a Box.
-export type TrailerGroup = "Boxes" | "53 ft" | "48 ft" | "45 ft";
-export const TRAILER_GROUPS: TrailerGroup[] = ["Boxes", "53 ft", "48 ft", "45 ft"];
+// Boxes, 53 ft, 48 ft, 45 ft, Flatbeds. A trailer that isn't 53, 48 or 45 ft
+// (another length, or no length in its name) goes to Boxes if its name says
+// box, otherwise to Flatbeds (see trailerSize in lib/samsara.ts).
+export type TrailerGroup = "Boxes" | "53 ft" | "48 ft" | "45 ft" | "Flatbeds";
+export const TRAILER_GROUPS: TrailerGroup[] = ["Boxes", "53 ft", "48 ft", "45 ft", "Flatbeds"];
 
 export function trailerGroup(size: string): TrailerGroup {
   const feet = parseInt(size, 10);
-  return feet === 53 ? "53 ft" : feet === 48 ? "48 ft" : feet === 45 ? "45 ft" : "Boxes";
+  if (feet === 53) return "53 ft";
+  if (feet === 48) return "48 ft";
+  if (feet === 45) return "45 ft";
+  return /flatbed/i.test(size) ? "Flatbeds" : "Boxes";
 }
 
 export function trailerGroupRank(size: string): number {
@@ -14,7 +18,8 @@ export function trailerGroupRank(size: string): number {
 }
 
 // Colors for the unit tags (yard board, tables, cards): trucks dark green;
-// 53 ft dodger blue, 48 ft light blue, 45 ft gray, Boxes white; "other"
+// 53 ft dodger blue, 48 ft light blue, 45 ft gray, Boxes white, Flatbeds
+// amber; "other"
 // units (equipment, assets) mint green.
 // `bg`/`fg` are the tag's fill and text; `label` is a darker shade of the
 // same color for headings on white (light blue / mint text would be faint).
@@ -26,11 +31,12 @@ const FT53: UnitColor = { bg: "#1e90ff", fg: "#ffffff", label: "#1a73cc" };
 const FT48: UnitColor = { bg: "#87cefa", fg: "#0b2a40", label: "#2b86bf" };
 const FT45: UnitColor = { bg: "#808a93", fg: "#ffffff", label: "#5f6a73" };
 const BOX: UnitColor = { bg: "#ffffff", fg: "#17222b", label: "#17222b", border: "#9aa5ae" };
+const FLATBED: UnitColor = { bg: "#b7791f", fg: "#ffffff", label: "#8a5a12" };
 const MINT: UnitColor = { bg: "#98e2c6", fg: "#0f3d2a", label: "#2f8f66" };
 
 export function unitColor(kind: string, size = ""): UnitColor {
   if (kind === "truck") return TRUCK;
   if (kind !== "trailer") return MINT;
   const group = trailerGroup(size);
-  return group === "53 ft" ? FT53 : group === "48 ft" ? FT48 : group === "45 ft" ? FT45 : BOX;
+  return group === "53 ft" ? FT53 : group === "48 ft" ? FT48 : group === "45 ft" ? FT45 : group === "Flatbeds" ? FLATBED : BOX;
 }
