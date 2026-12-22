@@ -18,8 +18,8 @@ export function trailerGroupRank(size: string): number {
 }
 
 // Colors for the unit tags (yard board, tables, cards): trucks dark green;
-// 53 ft dodger blue, 48 ft light blue, 45 ft gray, Boxes white, Flatbeds
-// amber; "other"
+// 53 ft dodger blue, 48 ft light blue, 45 ft gray, Boxes and Flatbeds
+// black; "other"
 // units (equipment, assets) mint green.
 // `bg`/`fg` are the tag's fill and text; `label` is a darker shade of the
 // same color for headings on white (light blue / mint text would be faint).
@@ -30,8 +30,8 @@ const TRUCK: UnitColor = { bg: "#2a6b40", fg: "#ffffff", label: "#2a6b40" };
 const FT53: UnitColor = { bg: "#1e90ff", fg: "#ffffff", label: "#1a73cc" };
 const FT48: UnitColor = { bg: "#87cefa", fg: "#0b2a40", label: "#2b86bf" };
 const FT45: UnitColor = { bg: "#808a93", fg: "#ffffff", label: "#5f6a73" };
-const BOX: UnitColor = { bg: "#ffffff", fg: "#17222b", label: "#17222b", border: "#9aa5ae" };
-const FLATBED: UnitColor = { bg: "#b7791f", fg: "#ffffff", label: "#8a5a12" };
+const BOX: UnitColor = { bg: "#111111", fg: "#ffffff", label: "#111111", border: "#4b5563" };
+const FLATBED: UnitColor = { bg: "#111111", fg: "#ffffff", label: "#111111", border: "#4b5563" };
 const MINT: UnitColor = { bg: "#98e2c6", fg: "#0f3d2a", label: "#2f8f66" };
 
 export function unitColor(kind: string, size = ""): UnitColor {

@@ -79,7 +79,7 @@ export default function YardBoard({
       // Label above the tags (not beside them), so the tags get the card's
       // full width — 2–3 per line even with six yard cards across.
       <div>
-        <p className="mb-1 text-[10px] font-black uppercase leading-4 tracking-wide" style={{ color: color.label }}>
+        <p className="mb-1 text-[10px] font-black uppercase leading-4 tracking-wide" style={{ color: darkMode && color.label === "#111111" ? "#e5e7eb" : color.label }}>
           {title} <span className={muted}>· {units.length}</span>
         </p>
         <div className="flex min-w-0 flex-wrap gap-1">
