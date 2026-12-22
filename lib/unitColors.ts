@@ -1,16 +1,18 @@
 // The only groups trailers are sorted into, top to bottom after Trucks:
-// Boxes, 53 ft, 48 ft, 45 ft, Flatbeds. A trailer that isn't 53, 48 or 45 ft
-// (another length, or no length in its name) goes to Boxes if its name says
-// box, otherwise to Flatbeds (see trailerSize in lib/samsara.ts).
-export type TrailerGroup = "Boxes" | "53 ft" | "48 ft" | "45 ft" | "Flatbeds";
-export const TRAILER_GROUPS: TrailerGroup[] = ["Boxes", "53 ft", "48 ft", "45 ft", "Flatbeds"];
+// Boxes, 53 ft, 48 ft, 45 ft, 54 ft flatbeds, Flatbeds. A trailer that isn't
+// 53, 48 or 45 ft (another length, or no length in its name) goes to Boxes if
+// its name says box; a 54 ft flatbed gets its own group; any other flatbed
+// goes to Flatbeds (see trailerSize in lib/samsara.ts).
+export type TrailerGroup = "Boxes" | "53 ft" | "48 ft" | "45 ft" | "54 ft flatbeds" | "Flatbeds";
+export const TRAILER_GROUPS: TrailerGroup[] = ["Boxes", "53 ft", "48 ft", "45 ft", "54 ft flatbeds", "Flatbeds"];
 
 export function trailerGroup(size: string): TrailerGroup {
   const feet = parseInt(size, 10);
   if (feet === 53) return "53 ft";
   if (feet === 48) return "48 ft";
   if (feet === 45) return "45 ft";
-  return /flatbed/i.test(size) ? "Flatbeds" : "Boxes";
+  if (!/flatbed/i.test(size)) return "Boxes";
+  return feet === 54 ? "54 ft flatbeds" : "Flatbeds";
 }
 
 export function trailerGroupRank(size: string): number {
@@ -38,5 +40,5 @@ export function unitColor(kind: string, size = ""): UnitColor {
   if (kind === "truck") return TRUCK;
   if (kind !== "trailer") return MINT;
   const group = trailerGroup(size);
-  return group === "53 ft" ? FT53 : group === "48 ft" ? FT48 : group === "45 ft" ? FT45 : group === "Flatbeds" ? FLATBED : BOX;
+  return group === "53 ft" ? FT53 : group === "48 ft" ? FT48 : group === "45 ft" ? FT45 : group === "Flatbeds" || group === "54 ft flatbeds" ? FLATBED : BOX;
 }
