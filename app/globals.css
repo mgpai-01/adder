@@ -22,12 +22,7 @@ body {
   min-height: 100vh;
   /* Use dynamic viewport height on mobile so toolbars don't crop content */
   min-height: 100dvh;
-  background:
-    linear-gradient(180deg, rgba(245, 247, 248, 0.94), rgba(232, 236, 239, 0.88)),
-    url("https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1800&q=80");
-  background-attachment: fixed;
-  background-position: center;
-  background-size: cover;
+  background: #f5f7f8;
   font-family: Arial, Helvetica, sans-serif;
   /* Notch / home-indicator safe areas (active with viewport-fit=cover) */
   padding-left: env(safe-area-inset-left);
@@ -37,6 +32,25 @@ body {
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
   overscroll-behavior-y: none;
+}
+
+/* The warehouse photo behind the app. It sits on its own fixed layer
+   instead of being a "background-attachment: fixed" body background: a fixed
+   body background makes the browser repaint the whole photo on every scroll
+   step, which is what made scrolling stutter. As its own layer it's drawn
+   once and the page simply slides over it. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(245, 247, 248, 0.94), rgba(232, 236, 239, 0.88)),
+    url("https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=1800&q=80");
+  background-position: center;
+  background-size: cover;
+  transform: translateZ(0);
 }
 
 /* When installed to the home screen, clear the status bar / notch */

@@ -3970,7 +3970,7 @@ export default function Home() {
     <LanguageProvider value={{ language, setLanguage: changeLanguage, t }}>
     <MobileKeypadProvider>
     <main className={classNames("min-h-screen pb-24 transition-colors", darkMode ? "bg-steel-900/[0.95] text-white" : "bg-steel-50/[0.88] text-steel-900")}>
-      <header className={classNames("sticky top-0 z-20 border-b backdrop-blur", darkMode ? "border-white/10 bg-steel-900/[0.92]" : "border-steel-100 bg-white/[0.92]")}>
+      <header className={classNames("sticky top-0 z-20 border-b", darkMode ? "border-white/10 bg-steel-900" : "border-steel-100 bg-white")}>
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <img src="/logo.svg" alt="Manufacturing Green Products" className="h-12 w-12 shrink-0 rounded-full sm:h-14 sm:w-14" />
