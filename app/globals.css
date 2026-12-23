@@ -381,3 +381,21 @@ textarea {
 .board-tv .board-glow-card {
   animation: none !important;
 }
+
+/* Loads by yard (Production Grid): each white load line jumps up as its bar
+   grows past it. */
+@keyframes load-tick-jump {
+  0% { transform: scaleY(0) scaleX(2.5); opacity: 0; }
+  45% { transform: scaleY(1) scaleX(1.6); opacity: 1; }
+  65% { transform: scaleY(0.62) scaleX(1.2); }
+  82% { transform: scaleY(1) scaleX(1); }
+  91% { transform: scaleY(0.9); }
+  100% { transform: none; opacity: 1; }
+}
+.load-tick {
+  transform-origin: 50% 100%;
+  animation: load-tick-jump 650ms cubic-bezier(0.3, 0.7, 0.4, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .load-tick { animation: none; }
+}
