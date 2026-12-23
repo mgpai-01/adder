@@ -36,9 +36,18 @@ const BOX: UnitColor = { bg: "#ffffff", fg: "#17222b", label: "#17222b", border:
 const FLATBED: UnitColor = { bg: "#111111", fg: "#ffffff", label: "#111111", border: "#4b5563" };
 const MINT: UnitColor = { bg: "#98e2c6", fg: "#0f3d2a", label: "#2f8f66" };
 
+// The color of a group's heading: its own color, even when the tags inside
+// are colored per trailer (the 53 ft row's boxes and flatbeds).
+export function groupColor(group: TrailerGroup): UnitColor {
+  return group === "53 ft" ? FT53 : group === "48 ft" ? FT48 : group === "45 ft" ? FT45 : group === "Boxes" ? BOX : FLATBED;
+}
+
 export function unitColor(kind: string, size = ""): UnitColor {
   if (kind === "truck") return TRUCK;
   if (kind !== "trailer") return MINT;
   const group = trailerGroup(size);
-  return group === "53 ft" ? FT53 : group === "48 ft" ? FT48 : group === "45 ft" ? FT45 : group === "Flatbeds" || group === "54 ft flatbeds" ? FLATBED : BOX;
+  // Inside the 53 ft row, box trailers are white and flatbeds black, the same
+  // as the Boxes and Flatbeds rows.
+  if (group === "53 ft") return /box/i.test(size) ? BOX : FLATBED;
+  return group === "48 ft" ? FT48 : group === "45 ft" ? FT45 : group === "Flatbeds" || group === "54 ft flatbeds" ? FLATBED : BOX;
 }

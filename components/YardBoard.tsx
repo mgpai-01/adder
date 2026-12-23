@@ -2,7 +2,7 @@
 
 import type { FleetItem } from "@/lib/samsara";
 import type { YardArea } from "@/lib/yards";
-import { TRAILER_GROUPS, trailerGroup, unitColor, type UnitColor } from "@/lib/unitColors";
+import { TRAILER_GROUPS, groupColor, trailerGroup, unitColor, type UnitColor } from "@/lib/unitColors";
 
 // The Yard board under the fleet map: one card per yard (plus "Not at a
 // yard"), each showing the trucks and trailers parked there right now as
@@ -73,7 +73,7 @@ export default function YardBoard({
     );
   }
 
-  function Group({ title, color, units }: { title: string; color: UnitColor; units: FleetItem[] }) {
+  function Group({ title, color, units, perUnit = false }: { title: string; color: UnitColor; units: FleetItem[]; perUnit?: boolean }) {
     if (units.length === 0) return null;
     return (
       // Label above the tags (not beside them), so the tags get the card's
@@ -84,7 +84,7 @@ export default function YardBoard({
         </p>
         <div className="flex min-w-0 flex-wrap gap-1">
           {units.map((item) => (
-            <UnitTag key={item.id} item={item} color={color} />
+            <UnitTag key={item.id} item={item} color={perUnit ? unitColor(item.kind, item.size) : color} />
           ))}
         </div>
       </div>
@@ -143,7 +143,7 @@ export default function YardBoard({
                   <Group title="Trucks" color={unitColor("truck")} units={trucks} />
                   {groups.map((group) => {
                     const units = trailers.filter((item) => trailerGroup(item.size) === group).sort(byLabel);
-                    return <Group key={group} title={group} color={unitColor("trailer", units[0]?.size ?? "")} units={units} />;
+                    return <Group key={group} title={group} color={groupColor(group)} units={units} perUnit />;
                   })}
                   <Group title="Other" color={unitColor("other")} units={others} />
                 </>
