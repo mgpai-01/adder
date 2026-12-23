@@ -1,9 +1,56 @@
+"use client";
+
 // "Loads by yard" panel on the Production Grid: each yard's good pallets for
 // the week turned into truck loads (1 load = 600 pallets), as a ranked bar
 // with a white line at every full load, plus the last 6 weeks as small bars.
 // Rejects (QC deductions) are left out, so loads count only good pallets.
 
+import { useEffect, useRef, useState } from "react";
+
 export const PALLETS_PER_LOAD = 600;
+
+// Opening the Production Grid plays a short intro: the bars grow from the
+// left one yard after another, the numbers count up, and the 6-week bars rise.
+// Changing the week animates from the old numbers to the new ones. People who
+// ask their device for reduced motion get the final numbers straight away.
+const EASE = "cubic-bezier(0.22, 1, 0.36, 1)";
+const GROW_MS = 1100;
+const STAGGER_MS = 140;
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+}
+
+function useCountUp(target: number, delay: number) {
+  const [value, setValue] = useState(0);
+  const from = useRef(0);
+  useEffect(() => {
+    if (prefersReducedMotion()) {
+      from.current = target;
+      setValue(target);
+      return;
+    }
+    const start = from.current;
+    let raf = 0;
+    let began = 0;
+    const tick = (now: number) => {
+      if (!began) began = now;
+      const t = Math.min(1, Math.max(0, (now - began - delay) / GROW_MS));
+      const eased = 1 - Math.pow(1 - t, 3);
+      const next = start + (target - start) * eased;
+      from.current = next;
+      setValue(next);
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, delay]);
+  return value;
+}
+
+function CountUp({ value, delay, format }: { value: number; delay: number; format: (value: number) => string }) {
+  return <>{format(useCountUp(value, delay))}</>;
+}
 
 export type YardLoads = {
   id: string;
@@ -20,6 +67,12 @@ const fmtLoads = (pallets: number) => loads(pallets).toFixed(1);
 const whole = (value: number) => Math.round(value).toLocaleString("en-US");
 
 export default function LoadsByYard({ yards, weekLabel }: { yards: YardLoads[]; weekLabel: string }) {
+  // Starts at zero and flips after the first paint, so the bars animate in.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => requestAnimationFrame(() => setShown(true)));
+    return () => cancelAnimationFrame(id);
+  }, []);
   let spare = 0;
   const rows = yards
     .map((yard) => ({ ...yard, color: YARD_COLORS[yard.id] ?? SPARE[spare++ % SPARE.length], now: yard.weeks[yard.weeks.length - 1] ?? 0 }))
@@ -43,7 +96,9 @@ export default function LoadsByYard({ yards, weekLabel }: { yards: YardLoads[]; 
         <span className="text-xs font-bold text-steel-500">{weekLabel}</span>
       </div>
       <div className="grid gap-3">
-        {rows.map((row, index) => (
+        {rows.map((row, index) => {
+          const delay = index * STAGGER_MS;
+          return (
           <div key={row.id} className="grid grid-cols-[minmax(0,1fr)] items-center gap-2 sm:grid-cols-[150px_minmax(0,1fr)_170px] sm:gap-4">
             <p className="truncate text-[15px] font-black">
               {index + 1} · {row.name}
@@ -51,8 +106,12 @@ export default function LoadsByYard({ yards, weekLabel }: { yards: YardLoads[]; 
             <div className="relative h-9 overflow-hidden rounded-[9px] bg-steel-50" title={`${fmtLoads(row.now)} loads · ${whole(row.now)} pallets`}>
               {row.now > 0 && (
                 <div
-                  className="absolute inset-y-0 left-0 rounded-[9px]"
-                  style={{ width: `${Math.min(100, (loads(row.now) / scale) * 100)}%`, background: row.color }}
+                  className="absolute inset-y-0 left-0 rounded-[9px] motion-reduce:!transition-none"
+                  style={{
+                    width: shown ? `${Math.min(100, (loads(row.now) / scale) * 100)}%` : "0%",
+                    background: row.color,
+                    transition: `width ${GROW_MS}ms ${EASE} ${delay}ms`
+                  }}
                 />
               )}
               <div
@@ -71,7 +130,7 @@ export default function LoadsByYard({ yards, weekLabel }: { yards: YardLoads[]; 
                       : { color: "#45525b", background: "#f6f8f9" }
                   }
                 >
-                  {fmtLoads(row.now)} loads
+                  <CountUp value={loads(row.now)} delay={delay} format={(v) => v.toFixed(1)} /> loads
                 </span>
               </span>
             </div>
@@ -80,26 +139,35 @@ export default function LoadsByYard({ yards, weekLabel }: { yards: YardLoads[]; 
                 {row.weeks.map((pallets, i) => (
                   <i
                     key={i}
-                    className="block flex-1 rounded-t-[3px]"
+                    className="block flex-1 rounded-t-[3px] motion-reduce:!transition-none"
                     style={{
-                      height: `${Math.max(6, (pallets / maxWeek) * 100)}%`,
+                      height: shown ? `${Math.max(6, (pallets / maxWeek) * 100)}%` : "0%",
                       background: row.color,
-                      opacity: i === row.weeks.length - 1 ? 1 : 0.32
+                      opacity: i === row.weeks.length - 1 ? 1 : 0.32,
+                      transition: `height 700ms ${EASE} ${delay + 250 + i * 60}ms`
                     }}
                   />
                 ))}
               </div>
               <p className="text-right text-xs font-bold leading-tight text-steel-500">
-                <b className="block text-xl font-black tabular-nums text-steel-900">{whole(row.now)}</b>pallets
+                <b className="block text-xl font-black tabular-nums text-steel-900">
+                  <CountUp value={row.now} delay={delay} format={whole} />
+                </b>
+                pallets
               </p>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
       <div className="mt-3 flex flex-wrap justify-between gap-2 text-xs font-bold text-steel-500">
         <span>Small bars = last 6 weeks (darkest = this week)</span>
         <span>
-          All yards: <b className="text-steel-900">{fmtLoads(total)} loads</b> · {whole(total)} pallets
+          All yards:{" "}
+          <b className="text-steel-900">
+            <CountUp value={loads(total)} delay={0} format={(v) => v.toFixed(1)} /> loads
+          </b>{" "}
+          · <CountUp value={total} delay={0} format={whole} /> pallets
         </span>
       </div>
     </div>
