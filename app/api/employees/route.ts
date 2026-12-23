@@ -24,6 +24,9 @@ export async function POST(request: Request) {
   if (denied) return denied;
 
   const employee = (await request.json()) as Employee;
+  // Without a cloud database the app keeps the roster on this device only;
+  // that isn't a failed save.
+  if (!isCloudRosterConfigured()) return NextResponse.json({ ok: true, employee, storage: "local" });
   const result = await upsertCloudEmployee(employee);
   return NextResponse.json({ ok: result.ok, employee, error: result.error });
 }

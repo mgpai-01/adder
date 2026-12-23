@@ -1021,6 +1021,35 @@ async function compressImage(input: File) {
   }
 }
 
+// Profile photos are stored inside the person's record, so a full-size phone
+// photo (several MB) made the save request too big for the server and it was
+// silently dropped. Shrink it to a small square-ish JPEG first (~50–150 KB).
+async function profilePhotoDataUrl(input: File): Promise<string> {
+  const file = await toRenderableImage(input);
+  const imageUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("unreadable"));
+      img.src = imageUrl;
+    });
+    const maxSide = 640;
+    const ratio = Math.min(1, maxSide / Math.max(image.width, image.height));
+    const width = Math.max(1, Math.round(image.width * ratio));
+    const height = Math.max(1, Math.round(image.height * ratio));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("unreadable");
+    context.drawImage(image, 0, 0, width, height);
+    return canvas.toDataURL("image/jpeg", 0.85);
+  } finally {
+    URL.revokeObjectURL(imageUrl);
+  }
+}
+
 async function migrateLegacyCountSheets(countSheets: CountSheet[]) {
   const migrated: CountSheet[] = [];
 
@@ -2407,12 +2436,22 @@ export default function Home() {
     }).catch(() => undefined);
   }
 
-  function saveEmployeeToCloud(employee: Employee) {
-    authedFetch("/api/employees", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(employee)
-    }).catch(() => undefined);
+  // Resolves false when the cloud refused the save, so the form can say so
+  // instead of claiming it saved (a failed photo save used to vanish silently).
+  async function saveEmployeeToCloud(employee: Employee): Promise<boolean> {
+    try {
+      const response = await authedFetch("/api/employees", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(employee)
+      });
+      const result = (await response.json().catch(() => ({}))) as { ok?: boolean };
+      if (response.ok && result.ok !== false) return true;
+    } catch {
+      // network error: fall through
+    }
+    setAdminStatus(`Couldn't save ${employee.name} to the cloud. Try again.`);
+    return false;
   }
 
   function createEmployee(employee: Omit<Employee, "id">) {
@@ -2422,8 +2461,8 @@ export default function Home() {
     const newEmployee: Employee = { ...employee, id: `employee-${Date.now()}`, deletedByAdmin: false };
     setEmployeeList((current) => [...current, newEmployee]);
     setAdminStatus("Repairer saved to the cloud.");
-    saveEmployeeToCloud(newEmployee);
     logChange("created", newEmployee.name, `Added ${rosterRoleName(newEmployee.role)} ${newEmployee.name}`);
+    return saveEmployeeToCloud(newEmployee);
   }
 
   function updateEmployee(id: string, patch: Partial<Employee>) {
@@ -2444,9 +2483,10 @@ export default function Home() {
     setAdminStatus("Repairer updated in the cloud.");
     if (before) {
       const updated = { ...before, ...fullPatch };
-      saveEmployeeToCloud(updated);
       logChange("updated", updated.name, describeEmployeeChanges(before, patch, locationList));
+      return saveEmployeeToCloud(updated);
     }
+    return Promise.resolve(true);
   }
 
   function deleteEmployee(id: string) {
@@ -9395,8 +9435,8 @@ function Settings({
   onUpdatePallet: (id: string, patch: Partial<PalletType>) => Promise<string | void>;
   onDeletePallet: (id: string) => void | Promise<void>;
   onFixMisdatedEntries: () => Promise<number>;
-  onCreateEmployee: (employee: Omit<Employee, "id">) => void | Promise<void>;
-  onUpdateEmployee: (id: string, patch: Partial<Employee>) => void | Promise<void>;
+  onCreateEmployee: (employee: Omit<Employee, "id">) => void | boolean | Promise<void | boolean>;
+  onUpdateEmployee: (id: string, patch: Partial<Employee>) => void | boolean | Promise<void | boolean>;
   onDeleteEmployee: (id: string) => void | Promise<void>;
   onLocationsChange: (locations: Location[]) => void;
   onShiftsChange: (shifts: Shift[]) => void;
@@ -9980,8 +10020,8 @@ function EmployeeAdmin({
   employees: Employee[];
   locations: Location[];
   shifts: Shift[];
-  onCreate: (employee: Omit<Employee, "id">) => void | Promise<void>;
-  onUpdate: (id: string, patch: Partial<Employee>) => void | Promise<void>;
+  onCreate: (employee: Omit<Employee, "id">) => void | boolean | Promise<void | boolean>;
+  onUpdate: (id: string, patch: Partial<Employee>) => void | boolean | Promise<void | boolean>;
   onDelete: (id: string) => void | Promise<void>;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -10013,7 +10053,7 @@ function EmployeeAdmin({
     setIsSaving(true);
     setError("");
     try {
-      await Promise.resolve(onCreate(clean));
+      if ((await Promise.resolve(onCreate(clean))) === false) throw new Error("not saved");
       setMessage(`${clean.name} added.`);
       setDraft((current) => (current === savedDraft ? { ...emptyEmployee, locationId: locations[0]?.id ?? "fontana", shift: shifts[0] ?? "AM" } : current));
       setEditingId(null);
@@ -10024,17 +10064,24 @@ function EmployeeAdmin({
     }
   }
 
-  function handlePhoto(file: File | undefined, target: "create" | "edit" = "create") {
+  async function handlePhoto(file: File | undefined, target: "create" | "edit" = "create") {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (target === "edit") {
-        setEditDraft((current) => current ? { ...current, photoDataUrl: String(reader.result), photoPath: file.name } : current);
-        return;
-      }
-      setDraft((current) => ({ ...current, photoDataUrl: String(reader.result), photoPath: file.name }));
-    };
-    reader.readAsDataURL(file);
+    setError("");
+    let photoDataUrl: string;
+    try {
+      photoDataUrl = await profilePhotoDataUrl(file);
+    } catch {
+      setError("Couldn't read that photo. Try a JPG or PNG.");
+      return;
+    }
+    // A fresh name each time, so the live board (which caches photos by this
+    // name) shows the new face right away even if the file is "image.jpg" again.
+    const photoPath = `${Date.now()}-${file.name.replace(/\.[^.]+$/, "") || "photo"}.jpg`;
+    if (target === "edit") {
+      setEditDraft((current) => current ? { ...current, photoDataUrl, photoPath } : current);
+      return;
+    }
+    setDraft((current) => ({ ...current, photoDataUrl, photoPath }));
   }
 
   async function saveEdit() {
@@ -10048,7 +10095,7 @@ function EmployeeAdmin({
     setIsSaving(true);
     setError("");
     try {
-      await Promise.resolve(onUpdate(clean.id, clean));
+      if ((await Promise.resolve(onUpdate(clean.id, clean))) === false) throw new Error("not saved");
       setMessage(`${clean.name} saved.`);
       setEditDraft(null);
       setEditingId(null);
