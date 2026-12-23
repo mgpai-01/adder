@@ -81,6 +81,7 @@ import { LoadingSeal } from "@/components/LoadingLogo";
 import dynamic from "next/dynamic";
 import ProductionSummary from "@/components/ProductionSummary";
 import GradeTotals from "@/components/GradeTotals";
+import LoadsByYard, { type YardLoads } from "@/components/LoadsByYard";
 import { gradeGroups, gradeRowsFor } from "@/lib/gradeTotals";
 // Leaflet touches window, so the fleet map only loads in the browser — and only
 // when the Fleet tab is opened.
@@ -7537,6 +7538,31 @@ function ProductionGrid({
     }
   }
   const gridEntries = yardFilter === "all" ? weekEntries : weekEntries.filter((entry) => entry.locationId === yardFilter);
+  // Good pallets (rejects left out) per yard for this week and the 5 before,
+  // for the Loads by yard panel.
+  const yardLoads: YardLoads[] = (() => {
+    const isReject = new Map(palletTypes.map((pallet) => [pallet.id, pallet.category === "QC Deductions"]));
+    const weekStarts = Array.from({ length: 6 }, (_value, index) => addDays(selectedWeek, (index - 5) * 7));
+    const firstDay = weekStarts[0];
+    const lastDay = addDays(selectedWeek, 6);
+    const byYard = new Map<string, number[]>();
+    for (const entry of entries) {
+      if (entry.date < firstDay || entry.date > lastDay) continue;
+      const week = Math.min(5, Math.floor((Date.parse(`${entry.date}T00:00:00Z`) - Date.parse(`${firstDay}T00:00:00Z`)) / (7 * 86_400_000)));
+      if (week < 0) continue;
+      const good = entry.lines.reduce(
+        (sum, line) => sum + (isReject.get(getResolvedPalletTypeId(palletTypes, line.palletTypeId)) ? 0 : Number(line.quantity || 0)),
+        0
+      );
+      const weeks = byYard.get(entry.locationId) ?? [0, 0, 0, 0, 0, 0];
+      weeks[week] += good;
+      byYard.set(entry.locationId, weeks);
+    }
+    return [...locations]
+      .filter((location) => location.active !== false || byYard.has(location.id))
+      .sort((a, b) => yardRank(a.id) - yardRank(b.id))
+      .map((location) => ({ id: location.id, name: location.name, weeks: byYard.get(location.id) ?? [0, 0, 0, 0, 0, 0] }));
+  })();
   // Rows follow the viewer's personal pallet order — the same arrangement they
   // dragged together on the entry screen — with anything unarranged after it.
   const palletRank = new Map(palletOrder.map((id, index) => [id, index]));
@@ -7910,6 +7936,10 @@ function ProductionGrid({
           <p className="text-xs font-bold text-steel-500">goal {nppGoal} — tap for yard breakdown</p>
         </button>
       </div>
+
+      {/* Truck loads per yard this week (good pallets ÷ 600), ranked, with
+          the last 6 weeks. Always every yard, so they can be compared. */}
+      <LoadsByYard yards={yardLoads} weekLabel={`${formatDayHeader(weekDays[0])} – ${formatDayHeader(weekDays[weekDays.length - 1])}`} />
 
       {/* Nails per pallet by yard. Each person's own figure sits on their card. */}
       <div ref={nppPanelRef} className="overflow-hidden rounded border border-steel-100 bg-white text-steel-900">
