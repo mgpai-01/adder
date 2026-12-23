@@ -80,7 +80,6 @@ export default function LoadsByYard({ yards, weekLabel }: { yards: YardLoads[]; 
   const maxNow = Math.max(0, ...rows.map((row) => loads(row.now)));
   // Room for one more load than the leader, so the bar never touches the end.
   const scale = Math.max(2, Math.ceil(maxNow + 0.5));
-  const step = 100 / scale;
   const maxWeek = Math.max(1, ...rows.flatMap((row) => row.weeks));
   const total = rows.reduce((sum, row) => sum + row.now, 0);
 
@@ -103,23 +102,38 @@ export default function LoadsByYard({ yards, weekLabel }: { yards: YardLoads[]; 
             <p className="truncate text-[15px] font-black">
               {index + 1} · {row.name}
             </p>
-            <div className="relative h-9 overflow-hidden rounded-[9px] bg-steel-50" title={`${fmtLoads(row.now)} loads · ${whole(row.now)} pallets`}>
-              {row.now > 0 && (
-                <div
-                  className="absolute inset-y-0 left-0 rounded-[9px] motion-reduce:!transition-none"
-                  style={{
-                    width: shown ? `${Math.min(100, (loads(row.now) / scale) * 100)}%` : "0%",
-                    background: row.color,
-                    transition: `width ${GROW_MS}ms ${EASE} ${delay}ms`
-                  }}
-                />
-              )}
-              <div
-                className="pointer-events-none absolute inset-0"
-                style={{
-                  background: `repeating-linear-gradient(90deg, transparent 0, transparent calc(${step}% - 2px), rgba(255,255,255,0.8) calc(${step}% - 2px), rgba(255,255,255,0.8) ${step}%)`
-                }}
-              />
+            <div className="relative h-9" title={`${fmtLoads(row.now)} loads · ${whole(row.now)} pallets`}>
+              <div className="absolute inset-0 overflow-hidden rounded-[9px] bg-steel-50">
+                {row.now > 0 && (
+                  <div
+                    className="absolute inset-y-0 left-0 rounded-[9px] motion-reduce:!transition-none"
+                    style={{
+                      width: shown ? `${Math.min(100, (loads(row.now) / scale) * 100)}%` : "0%",
+                      background: row.color,
+                      transition: `width ${GROW_MS}ms ${EASE} ${delay}ms`
+                    }}
+                  />
+                )}
+              </div>
+              {/* One white line per full load. Each jumps up as the bar
+                  reaches it (the bar eases out, so the timing follows that
+                  curve); lines past the end of the bar pop in afterwards. */}
+              {Array.from({ length: scale - 1 }, (_value, k) => {
+                const at = (k + 1) / scale;
+                const reach = loads(row.now) / scale;
+                const passed = reach > 0 ? at / reach : 2;
+                const wait =
+                  passed <= 1
+                    ? delay + (1 - Math.pow(1 - passed, 1 / 5)) * GROW_MS
+                    : delay + GROW_MS * 0.55 + (k + 1 - Math.floor(loads(row.now))) * 70;
+                return (
+                  <i
+                    key={k}
+                    className={`pointer-events-none absolute inset-y-0 block w-[2px] ${shown ? "load-tick" : "opacity-0"}`}
+                    style={{ left: `calc(${at * 100}% - 1px)`, background: "rgba(255,255,255,0.85)", animationDelay: `${Math.round(wait)}ms` }}
+                  />
+                );
+              })}
               {/* Own background so the load lines never cut through the text. */}
               <span className="absolute inset-y-0 left-2 flex items-center">
                 <span
