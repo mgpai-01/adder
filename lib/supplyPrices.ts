@@ -29,6 +29,19 @@ export function supplyPriceOn(supply: SupplyType, date: string): number | undefi
   return change ? change.unitCost : supply.unitCost;
 }
 
+// Pallet sale prices share this book (and its table): their ids are
+// "sale:<grade>" — e.g. "sale:#1", "sale:regular" — so a sale price also
+// starts on a day and holds until the next change, and older weeks keep the
+// price they had. Admins only, like supply costs.
+export function salePriceKey(gradeLabel: string): string {
+  return `sale:${gradeLabel.trim().toLowerCase().replace(/\s+/g, " ")}`;
+}
+
+export function salePriceOn(gradeLabel: string, date: string): number | undefined {
+  const id = salePriceKey(gradeLabel);
+  return book.find((price) => price.supplyTypeId === id && price.effectiveFrom <= date)?.unitCost;
+}
+
 // Cost of one supply across entries, each day at that day's price.
 export function supplyCostFor(entries: DailyEntry[], supply: SupplyType): number {
   let total = 0;

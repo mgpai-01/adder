@@ -82,7 +82,8 @@ import dynamic from "next/dynamic";
 import ProductionSummary from "@/components/ProductionSummary";
 import GradeTotals from "@/components/GradeTotals";
 import LoadsByYard, { type YardLoads } from "@/components/LoadsByYard";
-import { gradeGroups, gradeRowsFor } from "@/lib/gradeTotals";
+import CompanyValue from "@/components/CompanyValue";
+import { GRADE_ORDER, gradeColor, gradeGroupLabel, gradeGroups, gradeRowsFor } from "@/lib/gradeTotals";
 // Leaflet touches window, so the fleet map only loads in the browser — and only
 // when the Fleet tab is opened.
 const FleetMap = dynamic(() => import("@/components/FleetMap"), { ssr: false });
@@ -8372,6 +8373,63 @@ function ProductionGrid({
                 );
               })()}
             </div>
+            {/* Admins: what this person cost (pay + supplies) next to the
+                product they made at sale price. */}
+            {showSupplyCost && (() => {
+              const groupMap = new Map<string, { label: string; color: string; qty: number }>();
+              let rejects = 0;
+              for (const entry of employeeEntries) {
+                for (const line of entry.lines) {
+                  const pallet = palletTypes.find((item) => item.id === getResolvedPalletTypeId(palletTypes, line.palletTypeId));
+                  if (!pallet) continue;
+                  const qty = Number(line.quantity || 0);
+                  if (pallet.category === "QC Deductions") {
+                    rejects += qty;
+                    continue;
+                  }
+                  const label = gradeGroupLabel(pallet.description || pallet.code);
+                  const group = groupMap.get(label) ?? { label, color: gradeColor(label) ?? "#64748b", qty: 0 };
+                  group.qty += qty;
+                  groupMap.set(label, group);
+                }
+              }
+              const order = (label: string) => (GRADE_ORDER.includes(label) ? GRADE_ORDER.indexOf(label) : GRADE_ORDER.length);
+              const groups = [...groupMap.values()].sort((a, b) => order(a.label) - order(b.label) || b.qty - a.qty);
+              const grades = Array.from(
+                new Set([
+                  ...GRADE_ORDER,
+                  ...palletTypes.filter((pallet) => pallet.active && pallet.category !== "QC Deductions").map((pallet) => gradeGroupLabel(pallet.description || pallet.code))
+                ])
+              );
+              const amg = amgRowData[employee.id];
+              const bonusInfo = amg?.sheet ? calculateWeeklyBonus(employeeReport.summary.totalPay, amg.sheet) : null;
+              const supplyRows = supplyTypes
+                .filter((supply) => supply.active)
+                .map((supply) => {
+                  const cost = supplyCostFor(employeeEntries, supply);
+                  return { id: supply.id, name: supply.name, unit: supply.unit, qty: supplyCount(employeeEntries, supply.id), cost: supply.taxable ? cost * (1 + supplySalesTaxRate) : cost };
+                });
+              return (
+                <div className="px-3 pb-3">
+                  <CompanyValue
+                    name={employee.name}
+                    subtitle={`${(yardsWorked.length > 0 ? yardsWorked : [employee.locationId]).map((id) => locations.find((location) => location.id === id)?.name ?? id).join(", ")} · ${employee.shift} · Week of ${formatDayHeader(weekDays[0])} – ${formatDayHeader(weekDays[weekDays.length - 1])}`}
+                    weekStart={weekDays[0]}
+                    paid={{
+                      piece: employeeReport.summary.piecePay,
+                      makeup: Math.max(0, employeeReport.summary.totalPay - employeeReport.summary.piecePay),
+                      bonus: bonusInfo ? bonusInfo.bonus : null
+                    }}
+                    supplies={supplyRows}
+                    groups={groups}
+                    rejects={rejects}
+                    npp={nppByPerson.get(employee.id)?.npp ?? null}
+                    nppGoal={nppGoal}
+                    grades={grades}
+                  />
+                </div>
+              );
+            })()}
             <div className="overflow-x-auto">
               <table className="w-full min-w-[1120px] text-left text-xs">
                 <thead>

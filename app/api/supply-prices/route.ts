@@ -4,7 +4,8 @@ import { defaultSupplyTypes } from "@/lib/data";
 
 export const dynamic = "force-dynamic";
 
-// Supply prices over time (lib/supplyPrices). Admins only: it's all money.
+// Supply prices over time (lib/supplyPrices), and pallet sale prices
+// ("sale:<grade>" ids). Admins only: it's all money.
 // GET → every price change. POST {supplyTypeId, unitCost, effectiveFrom} →
 // sets the price from that day on (replacing a change already on that day).
 
@@ -28,7 +29,9 @@ export async function POST(request: Request) {
   const supplyTypeId = String(body?.supplyTypeId ?? "");
   const unitCost = Number(body?.unitCost);
   const effectiveFrom = String(body?.effectiveFrom ?? "");
-  if (!defaultSupplyTypes.some((supply) => supply.id === supplyTypeId)) return NextResponse.json({ error: "Unknown supply" }, { status: 400 });
+  // Pallet sale prices ride in the same table as "sale:<grade>" (lib/supplyPrices).
+  const isSalePrice = /^sale:[^\n]{1,60}$/.test(supplyTypeId);
+  if (!isSalePrice && !defaultSupplyTypes.some((supply) => supply.id === supplyTypeId)) return NextResponse.json({ error: "Unknown supply" }, { status: 400 });
   if (!Number.isFinite(unitCost) || unitCost < 0 || unitCost > 100000) return NextResponse.json({ error: "Enter a price of $0 or more" }, { status: 400 });
   // Any real day, as YYYY-MM-DD (the price holds from that day on).
   if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom) || Number.isNaN(Date.parse(`${effectiveFrom}T12:00:00`))) {
