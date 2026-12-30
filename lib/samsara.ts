@@ -84,8 +84,10 @@ function classify(name: string, kind: FleetKind): FleetKind {
 function trailerSize(name: string): string {
   const match = /(\d{2})\s*(?:['’‘`´]|ft\b|foot|feet|!)/i.exec(name);
   const feet = match ? Number(match[1]) : 0;
-  if (feet === 53 || feet === 48 || feet === 45) return `${feet} ft`;
   const kind = /\bbox/i.test(name) ? "box" : "flatbed";
+  // 53 ft trailers also say box or flatbed, so the 53 ft row can color them.
+  if (feet === 53) return `53 ft ${kind}`;
+  if (feet === 48 || feet === 45) return `${feet} ft`;
   return feet ? `${feet} ft ${kind}` : kind === "box" ? "Box" : "Flatbed";
 }
 
