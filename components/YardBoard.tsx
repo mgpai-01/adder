@@ -1,8 +1,5 @@
 "use client";
 
-import { MapPin } from "lucide-react";
-import { useState } from "react";
-import { createPortal } from "react-dom";
 import type { FleetItem } from "@/lib/samsara";
 import type { YardArea } from "@/lib/yards";
 import { TRAILER_GROUPS, groupColor, trailerGroup, unitColor, type UnitColor } from "@/lib/unitColors";
@@ -24,34 +21,6 @@ function ago(iso: string): string {
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.round(minutes / 60);
   return hours < 48 ? `${hours} hr ago` : `${Math.round(hours / 24)} days ago`;
-}
-
-// The card that pops up over a unit tag on hover (or keyboard focus): the
-// street it's on, the yard / Samsara place it's in, and when it last
-// reported. Drawn in a portal at a fixed spot so the yard card's rounded
-// edge never clips it; flips below the tag when there's no room above.
-type HoverSpot = { left: number; top: number; below: boolean };
-
-function UnitHoverCard({ item, label, place, status, spot }: {
-  item: FleetItem; label: string; place: string; status: string; spot: HoverSpot;
-}) {
-  const kind = item.kind === "truck" ? "Truck" : item.kind === "trailer" ? (item.size ? `${item.size} trailer` : "Trailer") : "Equipment";
-  const street = item.address?.trim() || "No street address from Samsara";
-  return createPortal(
-    <div
-      role="tooltip"
-      className="pointer-events-none fixed z-[1200] max-w-[340px] rounded-md bg-[#2b2f33]/95 px-2.5 py-1.5 text-left text-[13px] leading-snug text-white shadow-lg"
-      style={{ left: spot.left, top: spot.top, transform: spot.below ? "translateX(-50%)" : "translate(-50%, -100%)" }}
-    >
-      <p className="font-bold">
-        {label} · <MapPin size={12} className="mb-0.5 inline text-[#c4b5fd]" /> {street}
-      </p>
-      <p className="text-white/75">
-        {place} · {status} · {kind}
-      </p>
-    </div>,
-    document.body
-  );
 }
 
 export default function YardBoard({
@@ -88,31 +57,24 @@ export default function YardBoard({
   // takes a few lines, not 20 rows — the whole board fits on one screen.
   // Hover / long-press for the full name and last report; tap to find it.
   function UnitTag({ item, color }: { item: FleetItem; color: UnitColor }) {
-    const [spot, setSpot] = useState<HoverSpot | null>(null);
     const moving = item.speedMph !== null && item.speedMph > 2;
-    const status = moving ? `moving ${Math.round(item.speedMph ?? 0)} mph · ${ago(item.time)}` : `parked · ${ago(item.time)}`;
+    const status = moving ? `${Math.round(item.speedMph ?? 0)} mph` : `parked · ${ago(item.time)}`;
+    // Hover shows the browser's own tooltip: the geofence it's in, or the
+    // street it's on when it isn't in one.
     const yard = yardOf.get(item.id);
-    const place = yard ? yard.name : item.samsaraPlace?.name ? item.samsaraPlace.name : "Not at a yard";
-    const show = (target: HTMLElement) => {
-      const box = target.getBoundingClientRect();
-      const below = box.top < 80;
-      setSpot({ left: Math.min(Math.max(box.left + box.width / 2, 172), window.innerWidth - 172), top: below ? box.bottom + 8 : box.top - 8, below });
-    };
+    const where = item.samsaraPlace?.name || yard?.name || item.address?.trim() || "no location";
+    const street = item.address?.trim();
+    const location = street && street !== where ? `${where} (${street})` : where;
     return (
       <button
         type="button"
         onClick={() => onFocus(item)}
-        onMouseEnter={(event) => show(event.currentTarget)}
-        onMouseLeave={() => setSpot(null)}
-        onFocus={(event) => show(event.currentTarget)}
-        onBlur={() => setSpot(null)}
-        aria-label={`${unitLabel(item)}: ${item.address || "no address"}. ${status}`}
+        title={`${unitLabel(item)} — ${location} — ${status}. Tap to show on map.`}
         className="relative min-h-0 rounded px-1.5 py-0.5 text-[11px] font-black leading-4 transition hover:brightness-110"
         style={{ background: color.bg, color: color.fg, boxShadow: color.border ? `inset 0 0 0 1px ${color.border}` : undefined }}
       >
         {unitLabel(item)}
         {moving && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-white bg-safety-500" />}
-        {spot && <UnitHoverCard item={item} label={unitLabel(item)} place={place} status={status} spot={spot} />}
       </button>
     );
   }
