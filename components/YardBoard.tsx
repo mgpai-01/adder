@@ -32,31 +32,22 @@ function ago(iso: string): string {
 // edge never clips it; flips below the tag when there's no room above.
 type HoverSpot = { left: number; top: number; below: boolean };
 
-function UnitHoverCard({ item, label, place, status, color, spot, darkMode }: {
-  item: FleetItem; label: string; place: string; status: string; color: UnitColor; spot: HoverSpot; darkMode: boolean;
+function UnitHoverCard({ item, label, place, status, spot }: {
+  item: FleetItem; label: string; place: string; status: string; spot: HoverSpot;
 }) {
   const kind = item.kind === "truck" ? "Truck" : item.kind === "trailer" ? (item.size ? `${item.size} trailer` : "Trailer") : "Equipment";
   const street = item.address?.trim() || "No street address from Samsara";
   return createPortal(
     <div
       role="tooltip"
-      className={`pointer-events-none fixed z-[1200] w-72 rounded-lg border p-3 text-left shadow-2xl ${darkMode ? "border-white/15 bg-[#17222b] text-white" : "border-steel-100 bg-white text-steel-900"}`}
+      className="pointer-events-none fixed z-[1200] max-w-[340px] rounded-md bg-[#2b2f33]/95 px-2.5 py-1.5 text-left text-[13px] leading-snug text-white shadow-lg"
       style={{ left: spot.left, top: spot.top, transform: spot.below ? "translateX(-50%)" : "translate(-50%, -100%)" }}
     >
-      <div className="flex items-center gap-2">
-        <span className="rounded px-1.5 py-0.5 text-[11px] font-black leading-4" style={{ background: color.bg, color: color.fg, boxShadow: color.border ? `inset 0 0 0 1px ${color.border}` : undefined }}>
-          {label}
-        </span>
-        <span className={`text-xs font-bold ${darkMode ? "text-steel-100" : "text-steel-500"}`}>{kind}</span>
-      </div>
-      {item.name !== label && <p className="mt-1 truncate text-xs font-bold opacity-70">{item.name}</p>}
-      <p className="mt-2 flex items-start gap-1.5 text-sm font-black leading-snug">
-        <MapPin size={15} className="mt-0.5 shrink-0 text-[#7c3aed]" />
-        <span>{street}</span>
+      <p className="font-bold">
+        {label} · <MapPin size={12} className="mb-0.5 inline text-[#c4b5fd]" /> {street}
       </p>
-      <p className={`mt-1 pl-[21px] text-xs font-bold ${darkMode ? "text-steel-100" : "text-steel-500"}`}>{place}</p>
-      <p className={`mt-2 border-t pt-2 text-xs font-bold ${darkMode ? "border-white/10 text-steel-100" : "border-steel-100 text-steel-500"}`}>
-        {status} · click for map
+      <p className="text-white/75">
+        {place} · {status} · {kind}
       </p>
     </div>,
     document.body
@@ -99,13 +90,13 @@ export default function YardBoard({
   function UnitTag({ item, color }: { item: FleetItem; color: UnitColor }) {
     const [spot, setSpot] = useState<HoverSpot | null>(null);
     const moving = item.speedMph !== null && item.speedMph > 2;
-    const status = moving ? `Moving ${Math.round(item.speedMph ?? 0)} mph · updated ${ago(item.time)}` : `Parked · last report ${ago(item.time)}`;
+    const status = moving ? `moving ${Math.round(item.speedMph ?? 0)} mph · ${ago(item.time)}` : `parked · ${ago(item.time)}`;
     const yard = yardOf.get(item.id);
-    const place = yard ? `In ${yard.name}` : item.samsaraPlace?.name ? `At ${item.samsaraPlace.name}` : "Not at a yard";
+    const place = yard ? yard.name : item.samsaraPlace?.name ? item.samsaraPlace.name : "Not at a yard";
     const show = (target: HTMLElement) => {
       const box = target.getBoundingClientRect();
-      const below = box.top < 190;
-      setSpot({ left: Math.min(Math.max(box.left + box.width / 2, 152), window.innerWidth - 152), top: below ? box.bottom + 8 : box.top - 8, below });
+      const below = box.top < 80;
+      setSpot({ left: Math.min(Math.max(box.left + box.width / 2, 172), window.innerWidth - 172), top: below ? box.bottom + 8 : box.top - 8, below });
     };
     return (
       <button
@@ -121,7 +112,7 @@ export default function YardBoard({
       >
         {unitLabel(item)}
         {moving && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-white bg-safety-500" />}
-        {spot && <UnitHoverCard item={item} label={unitLabel(item)} place={place} status={status} color={color} spot={spot} darkMode={darkMode} />}
+        {spot && <UnitHoverCard item={item} label={unitLabel(item)} place={place} status={status} spot={spot} />}
       </button>
     );
   }
