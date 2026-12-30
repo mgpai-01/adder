@@ -1,5 +1,8 @@
 "use client";
 
+import { MapPin } from "lucide-react";
+import { useState } from "react";
+import { createPortal } from "react-dom";
 import type { FleetItem } from "@/lib/samsara";
 import type { YardArea } from "@/lib/yards";
 import { TRAILER_GROUPS, groupColor, trailerGroup, unitColor, type UnitColor } from "@/lib/unitColors";
@@ -21,6 +24,43 @@ function ago(iso: string): string {
   if (minutes < 60) return `${minutes} min ago`;
   const hours = Math.round(minutes / 60);
   return hours < 48 ? `${hours} hr ago` : `${Math.round(hours / 24)} days ago`;
+}
+
+// The card that pops up over a unit tag on hover (or keyboard focus): the
+// street it's on, the yard / Samsara place it's in, and when it last
+// reported. Drawn in a portal at a fixed spot so the yard card's rounded
+// edge never clips it; flips below the tag when there's no room above.
+type HoverSpot = { left: number; top: number; below: boolean };
+
+function UnitHoverCard({ item, label, place, status, color, spot, darkMode }: {
+  item: FleetItem; label: string; place: string; status: string; color: UnitColor; spot: HoverSpot; darkMode: boolean;
+}) {
+  const kind = item.kind === "truck" ? "Truck" : item.kind === "trailer" ? (item.size ? `${item.size} trailer` : "Trailer") : "Equipment";
+  const street = item.address?.trim() || "No street address from Samsara";
+  return createPortal(
+    <div
+      role="tooltip"
+      className={`pointer-events-none fixed z-[1200] w-72 rounded-lg border p-3 text-left shadow-2xl ${darkMode ? "border-white/15 bg-[#17222b] text-white" : "border-steel-100 bg-white text-steel-900"}`}
+      style={{ left: spot.left, top: spot.top, transform: spot.below ? "translateX(-50%)" : "translate(-50%, -100%)" }}
+    >
+      <div className="flex items-center gap-2">
+        <span className="rounded px-1.5 py-0.5 text-[11px] font-black leading-4" style={{ background: color.bg, color: color.fg, boxShadow: color.border ? `inset 0 0 0 1px ${color.border}` : undefined }}>
+          {label}
+        </span>
+        <span className={`text-xs font-bold ${darkMode ? "text-steel-100" : "text-steel-500"}`}>{kind}</span>
+      </div>
+      {item.name !== label && <p className="mt-1 truncate text-xs font-bold opacity-70">{item.name}</p>}
+      <p className="mt-2 flex items-start gap-1.5 text-sm font-black leading-snug">
+        <MapPin size={15} className="mt-0.5 shrink-0 text-[#7c3aed]" />
+        <span>{street}</span>
+      </p>
+      <p className={`mt-1 pl-[21px] text-xs font-bold ${darkMode ? "text-steel-100" : "text-steel-500"}`}>{place}</p>
+      <p className={`mt-2 border-t pt-2 text-xs font-bold ${darkMode ? "border-white/10 text-steel-100" : "border-steel-100 text-steel-500"}`}>
+        {status} · click for map
+      </p>
+    </div>,
+    document.body
+  );
 }
 
 export default function YardBoard({
@@ -57,18 +97,31 @@ export default function YardBoard({
   // takes a few lines, not 20 rows — the whole board fits on one screen.
   // Hover / long-press for the full name and last report; tap to find it.
   function UnitTag({ item, color }: { item: FleetItem; color: UnitColor }) {
+    const [spot, setSpot] = useState<HoverSpot | null>(null);
     const moving = item.speedMph !== null && item.speedMph > 2;
-    const status = moving ? `${Math.round(item.speedMph ?? 0)} mph` : `parked · ${ago(item.time)}`;
+    const status = moving ? `Moving ${Math.round(item.speedMph ?? 0)} mph · updated ${ago(item.time)}` : `Parked · last report ${ago(item.time)}`;
+    const yard = yardOf.get(item.id);
+    const place = yard ? `In ${yard.name}` : item.samsaraPlace?.name ? `At ${item.samsaraPlace.name}` : "Not at a yard";
+    const show = (target: HTMLElement) => {
+      const box = target.getBoundingClientRect();
+      const below = box.top < 190;
+      setSpot({ left: Math.min(Math.max(box.left + box.width / 2, 152), window.innerWidth - 152), top: below ? box.bottom + 8 : box.top - 8, below });
+    };
     return (
       <button
         type="button"
         onClick={() => onFocus(item)}
-        title={`${item.name} — ${status}. Tap to show on map.`}
+        onMouseEnter={(event) => show(event.currentTarget)}
+        onMouseLeave={() => setSpot(null)}
+        onFocus={(event) => show(event.currentTarget)}
+        onBlur={() => setSpot(null)}
+        aria-label={`${unitLabel(item)}: ${item.address || "no address"}. ${status}`}
         className="relative min-h-0 rounded px-1.5 py-0.5 text-[11px] font-black leading-4 transition hover:brightness-110"
         style={{ background: color.bg, color: color.fg, boxShadow: color.border ? `inset 0 0 0 1px ${color.border}` : undefined }}
       >
         {unitLabel(item)}
         {moving && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full border border-white bg-safety-500" />}
+        {spot && <UnitHoverCard item={item} label={unitLabel(item)} place={place} status={status} color={color} spot={spot} darkMode={darkMode} />}
       </button>
     );
   }
